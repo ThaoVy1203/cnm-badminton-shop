@@ -1,0 +1,62 @@
+# Environment files (keep .env.example committed)
+.env
+.env.local
+.env.*.local
+BE/.env
+BE/.env.backup
+BE/.env.production
+FE/.env
+FE/.env.local
+FE/.env.*.local
+!.env.example
+!BE/.env.example
+!FE/.env.example
+
+# Backend (Laravel)
+BE/vendor/
+BE/node_modules/
+BE/public/hot
+BE/public/storage
+BE/public/build/
+BE/storage/*.key
+BE/storage/pail
+BE/storage/logs/*.log
+BE/bootstrap/cache/*.php
+!BE/bootstrap/cache/.gitignore
+BE/.phpunit.result.cache
+BE/.phpunit.cache/
+BE/Homestead.json
+BE/Homestead.yaml
+BE/auth.json
+
+# Frontend (React + Vite)
+FE/node_modules/
+FE/dist/
+FE/dist-ssr/
+FE/*.local
+FE/.eslintcache
+
+# IDE & Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+.fleet/
+.nova/
+.zed/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*

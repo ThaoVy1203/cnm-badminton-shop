@@ -10,7 +10,13 @@ const PRODUCT_TABS = [
   { id: 'sale', label: 'Khuyến mãi' },
 ]
 
-function HomePage({ onAddToCart, searchQuery = '', onClearSearch, onNavigate }) {
+function HomePage({
+  onAddToCart,
+  onViewDetail,
+  searchQuery = '',
+  onClearSearch,
+  onNavigate,
+}) {
   const [activeTab, setActiveTab] = useState('bestseller')
 
   const filteredProducts = useMemo(() => {
@@ -142,6 +148,7 @@ function HomePage({ onAddToCart, searchQuery = '', onClearSearch, onNavigate }) 
                   key={product.id}
                   product={product}
                   onAddToCart={onAddToCart}
+                  onViewDetail={onViewDetail}
                 />
               ))}
             </div>

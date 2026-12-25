@@ -22,9 +22,11 @@ function CustomerLayout({
   cartCount = 0,
   toastMessage = '',
   searchQuery = '',
+  currentUser = null,
   onSearchChange,
   onSearchSubmit,
   onNavigate,
+  onLogout,
   isChatOpen: controlledChatOpen,
   onSetChatOpen,
 }) {
@@ -59,9 +61,11 @@ function CustomerLayout({
         activePage={activePage}
         cartCount={cartCount}
         searchQuery={searchQuery}
+        currentUser={currentUser}
         onSearchChange={onSearchChange}
         onSearchSubmit={onSearchSubmit}
         onNavigate={onNavigate}
+        onLogout={onLogout}
       />
 
       <main id="top" className="customer-layout__main">

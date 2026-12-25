@@ -15,6 +15,7 @@ function ProductsPage({
   searchQuery = '',
   onClearSearch,
   onAddToCart,
+  onViewDetail,
 }) {
   const [selectedBrands, setSelectedBrands] = useState([])
   const [priceRange, setPriceRange] = useState('all')
@@ -215,6 +216,7 @@ function ProductsPage({
                     key={product.id}
                     product={product}
                     onAddToCart={onAddToCart}
+                    onViewDetail={onViewDetail}
                   />
                 ))}
               </div>

@@ -167,8 +167,10 @@
   transition: background-color var(--transition-fast);
 }
 
-.cart-btn:hover {
+.cart-btn:hover,
+.cart-btn--active {
   background-color: var(--color-primary-container);
+  color: var(--color-on-primary-container);
 }
 
 .cart-btn__badge {
@@ -205,6 +207,116 @@
 
 .account-btn:hover {
   background-color: var(--color-primary-dark);
+}
+
+.account-menu {
+  position: relative;
+}
+
+.account-dropdown-wrap {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  padding-top: 8px;
+  min-width: 176px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition:
+    opacity var(--transition-fast),
+    transform var(--transition-fast),
+    visibility var(--transition-fast);
+  z-index: 40;
+}
+
+.account-menu:hover .account-dropdown-wrap,
+.account-menu:has(:focus-visible) .account-dropdown-wrap {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.account-dropdown {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.account-dropdown__item {
+  display: flex;
+  align-items: center;
+  gap: var(--gutter-sm);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-on-surface);
+  white-space: nowrap;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.account-dropdown__item:hover {
+  background-color: var(--color-surface-secondary);
+  color: var(--color-primary-dark);
+}
+
+.account-dropdown__item .material-symbols-outlined {
+  font-size: 18px;
+  color: var(--color-primary);
+}
+
+.account-dropdown-wrap--wide {
+  width: 240px;
+}
+
+.account-dropdown__user {
+  padding: 10px 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--color-outline-variant);
+}
+
+.account-dropdown__email {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-dropdown__divider {
+  margin-block: 4px;
+  border-top: 1px solid var(--color-outline-variant);
+}
+
+button.account-dropdown__item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-dropdown__item--danger {
+  color: var(--color-error);
+}
+
+.account-dropdown__item--danger .material-symbols-outlined {
+  color: var(--color-error);
+}
+
+.account-dropdown__item--danger:hover {
+  background-color: #ffdad5;
+  color: var(--color-error);
 }
 
 .account-btn__label {

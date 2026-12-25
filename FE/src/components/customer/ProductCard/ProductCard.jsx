@@ -1,7 +1,7 @@
 import { formatPrice } from '../../../data/products'
 import './ProductCard.css'
 
-function ProductCard({ product, onAddToCart }) {
+function ProductCard({ product, onAddToCart, onViewDetail }) {
   return (
     <article className="product-card">
       <div>
@@ -51,7 +51,15 @@ function ProductCard({ product, onAddToCart }) {
         >
           Thêm vào giỏ
         </button>
-        <a href="#/products" className="product-card__btn product-card__btn--secondary">
+        <a
+          href={`#/products/${product.id}`}
+          className="product-card__btn product-card__btn--secondary"
+          onClick={(event) => {
+            if (!onViewDetail) return
+            event.preventDefault()
+            onViewDetail(product.id)
+          }}
+        >
           Xem chi tiết
         </a>
       </footer>

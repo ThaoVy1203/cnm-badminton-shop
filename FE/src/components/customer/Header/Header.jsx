@@ -5,9 +5,11 @@ function Header({
   activePage = 'home',
   cartCount = 0,
   searchQuery = '',
+  currentUser = null,
   onSearchChange,
   onSearchSubmit,
   onNavigate,
+  onLogout,
 }) {
   const handleSubmit = (event) => {
     event.preventDefault()
@@ -17,6 +19,7 @@ function Header({
   }
 
   const handleNavClick = (event, page, sectionId) => {
+    event.currentTarget?.blur()
     if (!onNavigate) return
     event.preventDefault()
     onNavigate(page, sectionId)
@@ -112,7 +115,7 @@ function Header({
             <a
               href="#/cart"
               aria-label="Giỏ hàng"
-              className="cart-btn"
+              className={`cart-btn ${activePage === 'cart' ? 'cart-btn--active' : ''}`}
               onClick={(event) => handleNavClick(event, 'cart')}
             >
               <span className="material-symbols-outlined" aria-hidden="true">
@@ -123,16 +126,113 @@ function Header({
               </span>
             </a>
 
-            <a
-              href="#/account"
-              className="account-btn"
-              onClick={(event) => handleNavClick(event, 'account')}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">
-                person
-              </span>
-              <span className="account-btn__label">Tài khoản</span>
-            </a>
+            <div className="account-menu">
+              <a
+                href={currentUser ? '#/profile' : '#/login'}
+                className="account-btn"
+                onClick={(event) => handleNavClick(event, currentUser ? 'profile' : 'login')}
+                aria-haspopup="menu"
+              >
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  person
+                </span>
+                <span className="account-btn__label">
+                  {currentUser ? currentUser.username : 'Tài khoản'}
+                </span>
+              </a>
+
+              <div
+                className={`account-dropdown-wrap ${currentUser ? 'account-dropdown-wrap--wide' : ''}`}
+                role="menu"
+                aria-label="Menu tài khoản"
+              >
+                {currentUser ? (
+                  <div className="account-dropdown">
+                    <div className="account-dropdown__user">
+                      <p className="account-dropdown__email" title={currentUser.email}>
+                        {currentUser.email}
+                      </p>
+                    </div>
+
+                    <a
+                      href="#/profile"
+                      role="menuitem"
+                      className="account-dropdown__item"
+                      onClick={(event) => handleNavClick(event, 'profile')}
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">
+                        badge
+                      </span>
+                      <span>Thông tin cá nhân</span>
+                    </a>
+                    <a
+                      href="#/orders"
+                      role="menuitem"
+                      className="account-dropdown__item"
+                      onClick={(event) => handleNavClick(event, 'orders')}
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">
+                        receipt_long
+                      </span>
+                      <span>Quản lý đơn hàng</span>
+                    </a>
+                    <a
+                      href="#/notifications"
+                      role="menuitem"
+                      className="account-dropdown__item"
+                      onClick={(event) => handleNavClick(event, 'notifications')}
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">
+                        notifications
+                      </span>
+                      <span>Thông báo</span>
+                    </a>
+
+                    <div className="account-dropdown__divider" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="account-dropdown__item account-dropdown__item--danger"
+                      onClick={(event) => {
+                        event.currentTarget.blur()
+                        onLogout?.()
+                      }}
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">
+                        logout
+                      </span>
+                      <span>Đăng xuất</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="account-dropdown">
+                    <a
+                      href="#/login"
+                      role="menuitem"
+                      className="account-dropdown__item"
+                      onClick={(event) => handleNavClick(event, 'login')}
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">
+                        login
+                      </span>
+                      <span>Đăng nhập</span>
+                    </a>
+                    <a
+                      href="#/register"
+                      role="menuitem"
+                      className="account-dropdown__item"
+                      onClick={(event) => handleNavClick(event, 'register')}
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">
+                        person_add
+                      </span>
+                      <span>Đăng ký</span>
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </header>

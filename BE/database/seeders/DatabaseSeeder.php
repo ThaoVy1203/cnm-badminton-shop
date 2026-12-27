@@ -2,7 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Models\Coupon;
 use App\Models\User;
+use App\Models\UserAddress;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -15,11 +17,70 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        User::updateOrCreate(
+            ['email' => 'admin@goodminton.vn'],
+            [
+                'name' => 'Quản trị viên',
+                'username' => 'admin',
+                'password' => 'password',
+                'role' => 'admin',
+                'status' => 'active',
+                'email_verified_at' => now(),
+            ]
+        );
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        $customer = User::updateOrCreate(
+            ['email' => 'minhtuan@gmail.com'],
+            [
+                'name' => 'Nguyễn Minh Tuấn',
+                'username' => 'minhtuan',
+                'phone' => '0905 123 456',
+                'dob' => '1998-05-14',
+                'gender' => 'male',
+                'password' => 'password',
+                'role' => 'customer',
+                'status' => 'active',
+                'email_verified_at' => now(),
+            ]
+        );
+
+        UserAddress::updateOrCreate(
+            [
+                'user_id' => $customer->id,
+                'address_detail' => '120 Nguyễn Văn Linh, P.Nam Dương, Q.Hải Châu, TP.Đà Nẵng',
+            ],
+            [
+                'recipient_name' => 'Nguyễn Minh Tuấn',
+                'phone' => '0905 123 456',
+                'is_default' => true,
+            ]
+        );
+
+        UserAddress::updateOrCreate(
+            [
+                'user_id' => $customer->id,
+                'address_detail' => '48 Cao Thắng, P.Thanh Bình, Q.Hải Châu, TP.Đà Nẵng',
+            ],
+            [
+                'recipient_name' => 'Nguyễn Minh Tuấn',
+                'phone' => '0905 123 456',
+                'is_default' => false,
+            ]
+        );
+
+        $this->call(CatalogSeeder::class);
+
+        Coupon::updateOrCreate(
+            ['code' => 'GOOD10'],
+            [
+                'discount_type' => 'percent',
+                'discount_value' => 10,
+                'min_order_amount' => 0,
+                'usage_limit' => null,
+                'is_active' => true,
+            ]
+        );
+
+        $this->call(OrderSeeder::class);
     }
 }

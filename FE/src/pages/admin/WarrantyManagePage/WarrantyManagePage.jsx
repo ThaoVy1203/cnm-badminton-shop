@@ -1,55 +1,89 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { products } from '../../../data/products'
 import './WarrantyManagePage.css'
 
-const INITIAL_WARRANTIES = [
-  {
-    id: 'cat-racket',
-    name: 'Vợt cầu lông',
-    productCount: 18,
-    image: '/images/Categories/racket.jpeg',
-    status: 'active',
-    duration: '6 tháng',
-    note: 'Bảo hành 6 tháng lỗi kỹ thuật khung vợt từ nhà sản xuất (không áp dụng va chạm hoặc căng vượt mức kg quy định).',
-    internalNote:
-      'Kiểm tra tem bảo hành điện tử và lịch sử căng cước tại cửa hàng trước khi gửi hãng thẩm định.',
+const PRODUCT_WARRANTY_SEED = {
+  1: {
+    category: 'Vợt cầu lông',
+    subcategory: 'Vợt thiên công',
+    warrantyMonths: 6,
+    warrantyNote:
+      'Bảo hành 6 tháng lỗi kỹ thuật khung vợt từ nhà sản xuất (không áp dụng va chạm hoặc căng vượt mức kg quy định).',
   },
-  {
-    id: 'cat-shoes',
-    name: 'Giày cầu lông',
-    productCount: 12,
-    image: '/images/Categories/shoes.jpeg',
-    status: 'none',
-    duration: '_',
-    note: 'Sản phẩm thuộc danh mục giày không nằm trong chính sách bảo hành định kỳ.',
-    internalNote: 'Hỗ trợ kiểm tra keo đế và đổi size trong vòng 7 ngày nếu chưa qua sử dụng.',
+  2: {
+    category: 'Vợt cầu lông',
+    subcategory: 'Vợt thiên thủ',
+    warrantyMonths: 6,
+    warrantyNote: 'Bảo hành 6 tháng lỗi kỹ thuật khung vợt chính hãng.',
   },
-  {
-    id: 'cat-clothes',
-    name: 'Trang phục',
-    productCount: 10,
-    image: '/images/Categories/clothes.jpeg',
-    status: 'none',
-    duration: '_',
-    note: 'Sản phẩm trang phục chỉ hỗ trợ đổi size trong 7 ngày, không áp dụng bảo hành.',
-    internalNote: 'Kiểm tra nguyên tem mác trước khi thực hiện đổi trả.',
+  3: {
+    category: 'Giày cầu lông',
+    subcategory: 'Giày unisex',
+    warrantyMonths: null,
+    warrantyNote: '',
   },
-  {
-    id: 'cat-accessories',
-    name: 'Phụ kiện',
-    productCount: 8,
-    image: '/images/Categories/phukien.jpeg',
-    status: 'none',
-    duration: '_',
-    note: 'Phụ kiện (quấn cán, cước, bao vợt, ống cầu) không áp dụng chính sách bảo hành.',
-    internalNote: 'Không áp dụng bảo hành cho phụ kiện tiêu hao.',
+  4: {
+    category: 'Túi & Balo',
+    subcategory: 'Balo cầu lông',
+    warrantyMonths: 6,
+    warrantyNote: 'Bảo hành 6 tháng lỗi đường may và khóa kéo.',
   },
-]
+  5: {
+    category: 'Thời trang',
+    subcategory: 'Áo',
+    warrantyMonths: null,
+    warrantyNote: '',
+  },
+  6: {
+    category: 'Phụ kiện',
+    subcategory: 'Quả cầu',
+    warrantyMonths: null,
+    warrantyNote: '',
+  },
+  7: {
+    category: 'Vợt cầu lông',
+    subcategory: 'Vợt thiên công',
+    warrantyMonths: 6,
+    warrantyNote: 'Bảo hành 6 tháng lỗi kỹ thuật khung vợt từ nhà sản xuất.',
+  },
+  8: {
+    category: 'Phụ kiện',
+    subcategory: 'Dây cước',
+    warrantyMonths: null,
+    warrantyNote: '',
+  },
+}
+
+const INITIAL_WARRANTIES = products.map((product) => {
+  const seed = PRODUCT_WARRANTY_SEED[product.id] || {
+    category: 'Phụ kiện',
+    subcategory: 'Khác',
+    warrantyMonths: null,
+    warrantyNote: '',
+  }
+
+  return {
+    id: String(product.id),
+    name: product.name,
+    brand: product.brand,
+    category: seed.category,
+    subcategory: seed.subcategory,
+    image: product.image,
+    warrantyMonths: seed.warrantyMonths,
+    warrantyNote: seed.warrantyNote,
+  }
+})
+
+const CATEGORY_FILTER_OPTIONS = Array.from(
+  new Set(INITIAL_WARRANTIES.map((item) => item.category)),
+)
 
 const DURATION_OPTIONS = [
-  { label: '6 tháng (Áp dụng bảo hành)', value: '6 tháng' },
-  { label: '3 tháng (Áp dụng bảo hành)', value: '3 tháng' },
-  { label: '12 tháng (Áp dụng bảo hành)', value: '12 tháng' },
-  { label: 'Không áp dụng (_)', value: '_' },
+  { label: 'Không bảo hành (NULL)', value: '' },
+  { label: '3 tháng', value: '3' },
+  { label: '6 tháng', value: '6' },
+  { label: '12 tháng', value: '12' },
+  { label: '24 tháng', value: '24' },
 ]
 
 function parseWarrantySubPath(adminSubPath) {
@@ -64,12 +98,15 @@ function parseWarrantySubPath(adminSubPath) {
 function buildEditForm(item) {
   return {
     name: item.name,
-    productCountLabel: `${item.productCount} sản phẩm`,
-    status: item.status,
-    duration: item.duration,
-    note: item.note || '',
-    internalNote: item.internalNote || '',
+    metaLabel: `${item.brand} · ${item.subcategory}`,
+    hasWarranty: item.warrantyMonths !== null,
+    warrantyMonths: item.warrantyMonths !== null ? String(item.warrantyMonths) : '',
+    warrantyNote: item.warrantyNote || '',
   }
+}
+
+function formatDuration(months) {
+  return months !== null && months > 0 ? `${months} tháng` : '_'
 }
 
 export default function WarrantyManagePage({
@@ -79,6 +116,7 @@ export default function WarrantyManagePage({
 }) {
   const [warranties, setWarranties] = useState(INITIAL_WARRANTIES)
   const [searchQuery, setSearchQuery] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [formState, setFormState] = useState(null)
   const [toastMessage, setToastMessage] = useState('')
@@ -133,54 +171,68 @@ export default function WarrantyManagePage({
   const filteredWarranties = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
     return warranties.filter((item) => {
+      const hasWarranty = item.warrantyMonths !== null
+      const durationText = formatDuration(item.warrantyMonths).toLowerCase()
       const matchesQuery =
         !query ||
         item.name.toLowerCase().includes(query) ||
-        item.note.toLowerCase().includes(query) ||
-        item.duration.toLowerCase().includes(query)
-      const matchesStatus = statusFilter === 'all' || item.status === statusFilter
-      return matchesQuery && matchesStatus
+        item.brand.toLowerCase().includes(query) ||
+        item.subcategory.toLowerCase().includes(query) ||
+        item.warrantyNote.toLowerCase().includes(query) ||
+        durationText.includes(query)
+      const matchesCategory =
+        categoryFilter === 'all' || item.category === categoryFilter
+      const matchesStatus =
+        statusFilter === 'all' ||
+        (statusFilter === 'active' && hasWarranty) ||
+        (statusFilter === 'none' && !hasWarranty)
+      return matchesQuery && matchesCategory && matchesStatus
     })
-  }, [warranties, searchQuery, statusFilter])
+  }, [warranties, searchQuery, categoryFilter, statusFilter])
 
-  const activeItems = warranties.filter((item) => item.status === 'active')
+  const activeItems = warranties.filter((item) => item.warrantyMonths !== null)
   const activeCount = activeItems.length
   const inactiveCount = warranties.length - activeCount
-  const activeNamesLabel =
-    activeItems.length > 0
-      ? `Chỉ áp dụng: ${activeItems.map((item) => item.name).join(', ')}`
-      : 'Chưa có danh mục nào áp dụng'
+
+  const mostCommonDuration = useMemo(() => {
+    if (activeItems.length === 0) return '_'
+    const counts = {}
+    activeItems.forEach((item) => {
+      counts[item.warrantyMonths] = (counts[item.warrantyMonths] || 0) + 1
+    })
+    const topMonths = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0]
+    return `${topMonths} tháng`
+  }, [activeItems])
 
   const handleResetFilters = () => {
     setSearchQuery('')
+    setCategoryFilter('all')
     setStatusFilter('all')
   }
 
   const handleStatusChange = (nextStatus) => {
+    const nextHasWarranty = nextStatus === 'active'
     setFormState((prev) => {
       const current = prev ?? resolvedFormState
       if (!current) return null
       return {
         ...current,
-        status: nextStatus,
-        duration:
-          nextStatus === 'active'
-            ? current.duration === '_' || !current.duration.trim()
-              ? '6 tháng'
-              : current.duration
-            : '_',
+        hasWarranty: nextHasWarranty,
+        warrantyMonths: nextHasWarranty
+          ? current.warrantyMonths || '6'
+          : '',
       }
     })
   }
 
-  const handleDurationChange = (nextDuration) => {
+  const handleDurationChange = (nextValue) => {
     setFormState((prev) => {
       const current = prev ?? resolvedFormState
       if (!current) return null
       return {
         ...current,
-        duration: nextDuration,
-        status: nextDuration === '_' ? 'none' : 'active',
+        warrantyMonths: nextValue,
+        hasWarranty: Boolean(nextValue),
       }
     })
   }
@@ -189,46 +241,39 @@ export default function WarrantyManagePage({
     event.preventDefault()
     if (!activeItem || !resolvedFormState) return
 
-    const nextStatus = resolvedFormState.status
-    const nextDuration =
-      nextStatus === 'active'
-        ? resolvedFormState.duration === '_'
-          ? '6 tháng'
-          : resolvedFormState.duration
-        : '_'
-    const nextNote = resolvedFormState.note.trim()
-    const nextInternalNote = resolvedFormState.internalNote.trim()
+    const parsedMonths = resolvedFormState.hasWarranty
+      ? Math.max(1, Number.parseInt(resolvedFormState.warrantyMonths, 10) || 6)
+      : null
+    const nextNote = parsedMonths !== null ? resolvedFormState.warrantyNote.trim() : ''
 
     setWarranties((prev) =>
       prev.map((item) =>
         item.id === activeItem.id
           ? {
               ...item,
-              status: nextStatus,
-              duration: nextDuration,
-              note: nextNote,
-              internalNote: nextInternalNote,
+              warrantyMonths: parsedMonths,
+              warrantyNote: nextNote,
             }
-          : item
-      )
+          : item,
+      ),
     )
     closeSubView()
-    showToast(`Đã lưu chính sách bảo hành cho danh mục ${activeItem.name}`)
+    showToast(`Đã lưu bảo hành cho sản phẩm: ${activeItem.name}`)
   }
 
   if (subView?.mode === 'detail' && activeItem) {
-    const isActive = activeItem.status === 'active'
+    const isActive = activeItem.warrantyMonths !== null
     return (
       <div className="warranty-subpage">
-        <section className="warranty-card" aria-label="Thông tin chính sách bảo hành">
+        <section className="warranty-card" aria-label="Thông tin bảo hành sản phẩm">
           <div className="warranty-card__header">
             <span className="warranty-card__icon" aria-hidden="true">
               <span className="material-symbols-outlined">verified_user</span>
             </span>
             <div>
-              <h2 className="warranty-card__title">Thông tin chính sách bảo hành</h2>
+              <h2 className="warranty-card__title">Thông tin bảo hành sản phẩm</h2>
               <p className="warranty-card__subtitle">
-                Phạm vi áp dụng theo danh mục sản phẩm và thời hạn tiêu chuẩn
+                Cấu hình trực tiếp theo cột warranty_months &amp; warranty_note của bảng products
               </p>
             </div>
           </div>
@@ -236,16 +281,14 @@ export default function WarrantyManagePage({
           <div className="warranty-inner-box">
             <div className="warranty-form-grid-2">
               <div className="warranty-field">
-                <span className="warranty-field__label">Danh mục sản phẩm</span>
+                <span className="warranty-field__label">Tên sản phẩm</span>
                 <div className="warranty-field__static is-name">{activeItem.name}</div>
               </div>
 
               <div className="warranty-field">
-                <span className="warranty-field__label">
-                  Số lượng sản phẩm trong danh mục
-                </span>
+                <span className="warranty-field__label">Thương hiệu · Danh mục con</span>
                 <div className="warranty-field__static is-count">
-                  {activeItem.productCount} sản phẩm
+                  {activeItem.brand} · {activeItem.subcategory}
                 </div>
               </div>
             </div>
@@ -262,7 +305,7 @@ export default function WarrantyManagePage({
                       isActive ? 'is-active' : 'is-none'
                     }`}
                   >
-                    {isActive ? 'Áp dụng bảo hành' : 'Không bảo hành'}
+                    {isActive ? 'Có bảo hành' : 'Không bảo hành'}
                   </span>
                 </div>
               </div>
@@ -270,22 +313,22 @@ export default function WarrantyManagePage({
               <div className="warranty-field">
                 <span className="warranty-field__label">Thời hạn bảo hành</span>
                 <div className="warranty-field__static is-duration">
-                  {isActive ? activeItem.duration : '_'}
+                  {formatDuration(activeItem.warrantyMonths)}
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        <section className="warranty-card" aria-label="Danh mục áp dụng">
+        <section className="warranty-card" aria-label="Sản phẩm áp dụng">
           <div className="warranty-card__header">
             <span className="warranty-card__icon" aria-hidden="true">
-              <span className="material-symbols-outlined">category</span>
+              <span className="material-symbols-outlined">inventory_2</span>
             </span>
             <div>
-              <h2 className="warranty-card__title">Danh mục áp dụng</h2>
+              <h2 className="warranty-card__title">Sản phẩm áp dụng</h2>
               <p className="warranty-card__subtitle">
-                Hình ảnh đại diện và thông tin nhận diện danh mục
+                Hình ảnh đại diện và phân loại sản phẩm
               </p>
             </div>
           </div>
@@ -300,14 +343,14 @@ export default function WarrantyManagePage({
               <p className="warranty-cat-dashed__name">{activeItem.name}</p>
               <p className="warranty-cat-dashed__desc">
                 {isActive
-                  ? `Áp dụng cho toàn bộ ${activeItem.productCount} sản phẩm thuộc danh mục ${activeItem.name} tính từ ngày mua trên hóa đơn.`
-                  : `Hiện không áp dụng bảo hành cho ${activeItem.productCount} sản phẩm thuộc danh mục ${activeItem.name}.`}
+                  ? `Sản phẩm được bảo hành ${activeItem.warrantyMonths} tháng tính từ ngày mua trên hóa đơn.`
+                  : 'Sản phẩm này hiện không áp dụng chính sách bảo hành (warranty_months = NULL).'}
               </p>
             </div>
           </div>
         </section>
 
-        <section className="warranty-card" aria-label="Điều kiện và ghi chú">
+        <section className="warranty-card" aria-label="Điều kiện và ghi chú bảo hành">
           <div className="warranty-card__header">
             <span className="warranty-card__icon" aria-hidden="true">
               <span className="material-symbols-outlined">description</span>
@@ -315,22 +358,15 @@ export default function WarrantyManagePage({
             <div>
               <h2 className="warranty-card__title">Điều kiện &amp; Ghi chú</h2>
               <p className="warranty-card__subtitle">
-                Quy định tiếp nhận bảo hành và các trường hợp ngoại lệ
+                Quy định tiếp nhận bảo hành hiển thị cho sản phẩm này
               </p>
             </div>
           </div>
 
           <div className="warranty-field">
-            <span className="warranty-field__label">Điều kiện áp dụng</span>
+            <span className="warranty-field__label">Điều kiện áp dụng (warranty_note)</span>
             <div className="warranty-field__static is-multiline">
-              {activeItem.note || 'Chưa có điều kiện áp dụng.'}
-            </div>
-          </div>
-
-          <div className="warranty-field">
-            <span className="warranty-field__label">Lưu ý xử lý nội bộ</span>
-            <div className="warranty-field__static">
-              {activeItem.internalNote || 'Chưa có lưu ý nội bộ.'}
+              {activeItem.warrantyNote || 'Chưa có điều kiện bảo hành cho sản phẩm này.'}
             </div>
           </div>
         </section>
@@ -365,15 +401,15 @@ export default function WarrantyManagePage({
   if (subView?.mode === 'edit' && activeItem && resolvedFormState) {
     return (
       <form className="warranty-subpage" onSubmit={handleSave}>
-        <section className="warranty-card" aria-label="Cấu hình chính sách bảo hành">
+        <section className="warranty-card" aria-label="Cấu hình bảo hành sản phẩm">
           <div className="warranty-card__header">
             <span className="warranty-card__icon" aria-hidden="true">
               <span className="material-symbols-outlined">edit_note</span>
             </span>
             <div>
-              <h2 className="warranty-card__title">Cấu hình chính sách bảo hành</h2>
+              <h2 className="warranty-card__title">Cấu hình bảo hành sản phẩm</h2>
               <p className="warranty-card__subtitle">
-                Cập nhật trạng thái áp dụng và thời hạn bảo hành theo danh mục sản phẩm
+                Điền số tháng là có bảo hành, chọn không bảo hành để lưu giá trị trống (NULL)
               </p>
             </div>
           </div>
@@ -381,7 +417,7 @@ export default function WarrantyManagePage({
           <div className="warranty-inner-box">
             <div className="warranty-form-grid-2">
               <label className="warranty-field">
-                <span className="warranty-field__label">Danh mục sản phẩm *</span>
+                <span className="warranty-field__label">Sản phẩm</span>
                 <input
                   type="text"
                   value={resolvedFormState.name}
@@ -391,10 +427,10 @@ export default function WarrantyManagePage({
               </label>
 
               <label className="warranty-field">
-                <span className="warranty-field__label">Số lượng sản phẩm</span>
+                <span className="warranty-field__label">Thương hiệu · Danh mục con</span>
                 <input
                   type="text"
-                  value={resolvedFormState.productCountLabel}
+                  value={resolvedFormState.metaLabel}
                   readOnly
                   className="warranty-field__input is-strong"
                 />
@@ -405,7 +441,7 @@ export default function WarrantyManagePage({
               <label className="warranty-field">
                 <span className="warranty-field__label">Trạng thái bảo hành *</span>
                 <select
-                  value={resolvedFormState.status}
+                  value={resolvedFormState.hasWarranty ? 'active' : 'none'}
                   onChange={(event) => handleStatusChange(event.target.value)}
                   className="warranty-field__select"
                 >
@@ -415,14 +451,14 @@ export default function WarrantyManagePage({
               </label>
 
               <label className="warranty-field">
-                <span className="warranty-field__label">Thời hạn bảo hành *</span>
+                <span className="warranty-field__label">Thời hạn bảo hành (warranty_months) *</span>
                 <select
-                  value={resolvedFormState.duration}
+                  value={resolvedFormState.warrantyMonths}
                   onChange={(event) => handleDurationChange(event.target.value)}
                   className="warranty-field__select"
                 >
                   {DURATION_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
+                    <option key={opt.label} value={opt.value}>
                       {opt.label}
                     </option>
                   ))}
@@ -432,7 +468,7 @@ export default function WarrantyManagePage({
           </div>
         </section>
 
-        <section className="warranty-card" aria-label="Điều kiện và ghi chú">
+        <section className="warranty-card" aria-label="Điều kiện và ghi chú bảo hành">
           <div className="warranty-card__header">
             <span className="warranty-card__icon" aria-hidden="true">
               <span className="material-symbols-outlined">description</span>
@@ -440,7 +476,7 @@ export default function WarrantyManagePage({
             <div>
               <h2 className="warranty-card__title">Điều kiện &amp; Ghi chú</h2>
               <p className="warranty-card__subtitle">
-                Chỉnh sửa mô tả điều kiện bảo hành và lưu ý tiếp nhận tại cửa hàng
+                Nội dung lưu vào trường warranty_note của sản phẩm (tự xóa trống nếu không bảo hành)
               </p>
             </div>
           </div>
@@ -449,30 +485,19 @@ export default function WarrantyManagePage({
             <span className="warranty-field__label">Điều kiện áp dụng</span>
             <textarea
               rows={3}
-              value={resolvedFormState.note}
+              disabled={!resolvedFormState.hasWarranty}
+              value={resolvedFormState.warrantyNote}
               onChange={(event) =>
                 setFormState((prev) => ({
                   ...(prev ?? resolvedFormState),
-                  note: event.target.value,
+                  warrantyNote: event.target.value,
                 }))
               }
-              placeholder="Nhập điều kiện áp dụng bảo hành..."
-              className="warranty-field__textarea"
-            />
-          </label>
-
-          <label className="warranty-field">
-            <span className="warranty-field__label">Lưu ý xử lý nội bộ</span>
-            <textarea
-              rows={2}
-              value={resolvedFormState.internalNote}
-              onChange={(event) =>
-                setFormState((prev) => ({
-                  ...(prev ?? resolvedFormState),
-                  internalNote: event.target.value,
-                }))
+              placeholder={
+                resolvedFormState.hasWarranty
+                  ? 'VD: Bảo hành lỗi kỹ thuật khung vợt từ nhà sản xuất...'
+                  : 'Sản phẩm không áp dụng bảo hành.'
               }
-              placeholder="Nhập lưu ý tiếp nhận tại cửa hàng..."
               className="warranty-field__textarea"
             />
           </label>
@@ -490,7 +515,7 @@ export default function WarrantyManagePage({
             <span className="material-symbols-outlined" aria-hidden="true">
               save
             </span>
-            <span>Lưu chính sách</span>
+            <span>Lưu bảo hành</span>
           </button>
         </div>
       </form>
@@ -499,14 +524,18 @@ export default function WarrantyManagePage({
 
   return (
     <div className="warranty-manage-page">
-      <section aria-label="Tổng quan bảo hành danh mục" className="warranty-kpi-grid">
+      <section aria-label="Tổng quan bảo hành sản phẩm" className="warranty-kpi-grid">
         <article className="warranty-kpi-card">
           <div className="warranty-kpi-text">
-            <p className="warranty-kpi-label">Danh mục được bảo hành</p>
+            <p className="warranty-kpi-label">Sản phẩm có bảo hành</p>
             <p className="warranty-kpi-value is-primary">
               {activeCount} / {warranties.length}
             </p>
-            <p className="warranty-kpi-note is-primary">{activeNamesLabel}</p>
+            <p className="warranty-kpi-note is-primary">
+              {warranties.length > 0
+                ? `${Math.round((activeCount / warranties.length) * 100)}% tổng sản phẩm`
+                : 'Chưa có sản phẩm'}
+            </p>
           </div>
           <span className="warranty-kpi-icon is-primary-container" aria-hidden="true">
             <span className="material-symbols-outlined">verified_user</span>
@@ -515,8 +544,8 @@ export default function WarrantyManagePage({
 
         <article className="warranty-kpi-card">
           <div className="warranty-kpi-text">
-            <p className="warranty-kpi-label">Thời hạn tiêu chuẩn</p>
-            <p className="warranty-kpi-value">6 tháng</p>
+            <p className="warranty-kpi-label">Thời hạn phổ biến</p>
+            <p className="warranty-kpi-value">{mostCommonDuration}</p>
             <p className="warranty-kpi-note">Tính từ ngày mua trên hóa đơn</p>
           </div>
           <span className="warranty-kpi-icon is-neutral-green" aria-hidden="true">
@@ -526,9 +555,9 @@ export default function WarrantyManagePage({
 
         <article className="warranty-kpi-card">
           <div className="warranty-kpi-text">
-            <p className="warranty-kpi-label">Danh mục không bảo hành</p>
+            <p className="warranty-kpi-label">Không bảo hành</p>
             <p className="warranty-kpi-value">{inactiveCount}</p>
-            <p className="warranty-kpi-note">Giá trị mặc định: _</p>
+            <p className="warranty-kpi-note">Hiển thị mặc định: _</p>
           </div>
           <span className="warranty-kpi-icon is-neutral" aria-hidden="true">
             <span className="material-symbols-outlined">block</span>
@@ -545,11 +574,25 @@ export default function WarrantyManagePage({
             type="search"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Tìm theo tên danh mục hoặc điều kiện..."
-            aria-label="Tìm theo tên danh mục hoặc điều kiện"
+            placeholder="Tìm theo tên sản phẩm, thương hiệu hoặc điều kiện..."
+            aria-label="Tìm theo tên sản phẩm, thương hiệu hoặc điều kiện"
             className="warranty-search-input"
           />
         </div>
+
+        <select
+          value={categoryFilter}
+          onChange={(event) => setCategoryFilter(event.target.value)}
+          aria-label="Lọc theo danh mục"
+          className="warranty-filter-select"
+        >
+          <option value="all">Tất cả danh mục</option>
+          {CATEGORY_FILTER_OPTIONS.map((category) => (
+            <option key={category} value={category}>
+              {category}
+            </option>
+          ))}
+        </select>
 
         <select
           value={statusFilter}
@@ -557,9 +600,9 @@ export default function WarrantyManagePage({
           aria-label="Lọc theo trạng thái bảo hành"
           className="warranty-filter-select"
         >
-          <option value="all">Tất cả danh mục ({warranties.length})</option>
-          <option value="active">Có bảo hành (6 tháng)</option>
-          <option value="none">Không áp dụng (_)</option>
+          <option value="all">Tất cả trạng thái ({warranties.length})</option>
+          <option value="active">Có bảo hành</option>
+          <option value="none">Không bảo hành (_)</option>
         </select>
 
         <button
@@ -574,9 +617,9 @@ export default function WarrantyManagePage({
       <section aria-labelledby="warranty-table-heading" className="warranty-table-card">
         <div className="warranty-table-header">
           <h2 id="warranty-table-heading" className="warranty-table-title">
-            Chính sách bảo hành theo danh mục sản phẩm
+            Chính sách bảo hành theo sản phẩm
           </h2>
-          <span className="warranty-table-scope">Phạm vi: Danh mục sản phẩm</span>
+          <span className="warranty-table-scope">Phạm vi: Từng sản phẩm</span>
         </div>
 
         <div
@@ -588,7 +631,7 @@ export default function WarrantyManagePage({
           <table className="warranty-table">
             <thead>
               <tr>
-                <th>Danh mục sản phẩm</th>
+                <th>Sản phẩm</th>
                 <th className="is-center">Trạng thái bảo hành</th>
                 <th className="is-center">Thời hạn</th>
                 <th>Điều kiện &amp; Ghi chú</th>
@@ -599,15 +642,15 @@ export default function WarrantyManagePage({
               {filteredWarranties.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="warranty-empty-cell">
-                    Không tìm thấy danh mục phù hợp với bộ lọc hiện tại.
+                    Không tìm thấy sản phẩm phù hợp với bộ lọc hiện tại.
                   </td>
                 </tr>
               ) : (
                 filteredWarranties.map((item) => {
-                  const isActive = item.status === 'active'
+                  const isActive = item.warrantyMonths !== null
                   return (
                     <tr key={item.id}>
-                      <td data-label="Danh mục sản phẩm">
+                      <td data-label="Sản phẩm">
                         <div className="warranty-cat-cell">
                           <img
                             src={item.image}
@@ -617,7 +660,7 @@ export default function WarrantyManagePage({
                           <div className="warranty-cat-info">
                             <span className="warranty-cat-name">{item.name}</span>
                             <span className="warranty-cat-count">
-                              {item.productCount} sản phẩm trong danh mục
+                              {item.brand} · {item.subcategory}
                             </span>
                           </div>
                         </div>
@@ -629,20 +672,22 @@ export default function WarrantyManagePage({
                             isActive ? 'is-active' : 'is-none'
                           }`}
                         >
-                          {isActive ? 'Áp dụng bảo hành' : 'Không bảo hành'}
+                          {isActive ? 'Có bảo hành' : 'Không bảo hành'}
                         </span>
                       </td>
 
                       <td data-label="Thời hạn" className="is-center">
                         {isActive ? (
-                          <span className="warranty-duration-pill">{item.duration}</span>
+                          <span className="warranty-duration-pill">
+                            {formatDuration(item.warrantyMonths)}
+                          </span>
                         ) : (
                           <span className="warranty-duration-empty">_</span>
                         )}
                       </td>
 
                       <td data-label="Điều kiện & Ghi chú" className="warranty-note-cell">
-                        {item.note}
+                        {item.warrantyNote || '—'}
                       </td>
 
                       <td data-label="Thao tác" className="is-right">

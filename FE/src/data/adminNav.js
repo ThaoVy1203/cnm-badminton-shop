@@ -24,8 +24,9 @@ export const ADMIN_NAV_ITEMS = [
     id: 'warranty',
     label: 'Bảo hành',
     icon: 'verified_user',
-    title: 'Quản lý Bảo hành theo Danh mục',
-    subtitle: 'Chính sách bảo hành chỉ áp dụng theo danh mục sản phẩm',
+    title: 'Quản lý Bảo hành theo Sản phẩm',
+    subtitle:
+      'Thiết lập thời hạn và điều kiện bảo hành cho từng sản phẩm (để trống = không bảo hành)',
   },
   {
     id: 'orders',

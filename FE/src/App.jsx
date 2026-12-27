@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { getMeApi, logoutApi } from './api/authApi'
+import { clearAuthToken, getAuthToken, setAuthToken } from './api/axios'
 import { ADMIN_NAV_ITEMS } from './data/adminNav'
 import { orders as initialOrders } from './data/orders'
 import { products } from './data/products'
@@ -62,6 +64,23 @@ const DEFAULT_ROUTE = {
   orderId: null,
   adminTab: 'dashboard',
   adminSubPath: '',
+}
+
+const PROTECTED_CUSTOMER_PAGES = new Set([
+  'cart',
+  'checkout',
+  'orders',
+  'order-detail',
+  'profile',
+  'notifications',
+])
+
+function normalizeUser(apiUser) {
+  if (!apiUser) return null
+  return {
+    ...apiUser,
+    fullName: apiUser.fullName || apiUser.name || apiUser.username,
+  }
 }
 
 function getDefaultVariant(product) {
@@ -185,6 +204,8 @@ function buildHash({
 function App() {
   const [route, setRoute] = useState(getRouteFromHash)
   const [currentUser, setCurrentUser] = useState(null)
+  const [isCheckingAuth, setIsCheckingAuth] = useState(() => Boolean(getAuthToken()))
+  const [authNotice, setAuthNotice] = useState('')
   const [cartItems, setCartItems] = useState(INITIAL_CART_ITEMS)
   const [orders, setOrders] = useState(initialOrders)
   const [promoCode, setPromoCode] = useState('')
@@ -293,6 +314,44 @@ function App() {
     }, 2500)
   }, [])
 
+  useEffect(() => {
+    const token = getAuthToken()
+    if (!token) return
+
+    let isMounted = true
+    getMeApi()
+      .then((data) => {
+        if (!isMounted) return
+        setCurrentUser(normalizeUser(data.user))
+      })
+      .catch(() => {
+        if (!isMounted) return
+        clearAuthToken()
+        setCurrentUser(null)
+      })
+      .finally(() => {
+        if (!isMounted) return
+        setIsCheckingAuth(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setCurrentUser(null)
+      setAuthNotice('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.')
+      setRoute({ ...DEFAULT_ROUTE, page: 'login' })
+      if (window.location.hash !== '#/login') {
+        window.history.replaceState(null, '', '#/login')
+      }
+    }
+    window.addEventListener('auth:unauthorized', handleUnauthorized)
+    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized)
+  }, [])
+
   const handleEmailCampaignSent = useCallback(() => {
     setEmailSent(true)
     if (emailSentTimerRef.current) {
@@ -335,6 +394,16 @@ function App() {
 
   const handleNavigate = useCallback(
     (page, sectionId, category = 'all', productId = null, profileTab = 'info', orderId = null) => {
+      if (PROTECTED_CUSTOMER_PAGES.has(page) && !currentUser) {
+        setAuthNotice('Vui lòng đăng nhập để sử dụng chức năng này.')
+        pushRoute({ ...DEFAULT_ROUTE, page: 'login' })
+        return
+      }
+
+      if (page === 'login' && !currentUser) {
+        setAuthNotice('')
+      }
+
       pushRoute(
         {
           ...DEFAULT_ROUTE,
@@ -347,11 +416,22 @@ function App() {
         sectionId,
       )
     },
-    [pushRoute],
+    [currentUser, pushRoute],
   )
 
   const handleNavigateAdmin = useCallback(
     (adminTab = 'dashboard', adminSubPath = '') => {
+      if (!currentUser) {
+        setAuthNotice('Vui lòng đăng nhập bằng tài khoản quản trị viên.')
+        pushRoute({ ...DEFAULT_ROUTE, page: 'login' })
+        return
+      }
+      if (currentUser.role !== 'admin') {
+        showToast('Bạn không có quyền truy cập trang quản trị.')
+        pushRoute({ ...DEFAULT_ROUTE, page: 'home' })
+        return
+      }
+
       pushRoute({
         ...DEFAULT_ROUTE,
         page: 'admin',
@@ -359,7 +439,7 @@ function App() {
         adminSubPath,
       })
     },
-    [pushRoute],
+    [currentUser, pushRoute, showToast],
   )
 
   const handleViewOrder = useCallback(
@@ -389,19 +469,36 @@ function App() {
   )
 
   const handleLoginSuccess = useCallback(
-    (user) => {
-      setCurrentUser(user)
-      handleNavigate('home')
-      showToast(`Chào mừng ${user.username} quay lại!`)
+    (apiUser, token, remember = true) => {
+      const normalized = normalizeUser(apiUser)
+      if (token) {
+        setAuthToken(token, remember)
+      }
+      setCurrentUser(normalized)
+      setAuthNotice('')
+      if (normalized?.role === 'admin') {
+        pushRoute({ ...DEFAULT_ROUTE, page: 'admin', adminTab: 'dashboard' })
+      } else {
+        pushRoute({ ...DEFAULT_ROUTE, page: 'home' })
+      }
+      showToast(`Chào mừng ${normalized?.username || normalized?.name} quay lại!`)
     },
-    [handleNavigate, showToast],
+    [pushRoute, showToast],
   )
 
   const handleLogout = useCallback(() => {
+    const token = getAuthToken()
+    clearAuthToken()
     setCurrentUser(null)
-    handleNavigate('home')
+    pushRoute({ ...DEFAULT_ROUTE, page: 'home' })
     showToast('Đã đăng xuất.')
-  }, [handleNavigate, showToast])
+
+    if (token) {
+      logoutApi(token).catch(() => {
+        // Bỏ qua lỗi mạng khi đã xóa phiên đăng nhập ở client
+      })
+    }
+  }, [pushRoute, showToast])
 
   const handleViewDetail = useCallback(
     (productId) => {
@@ -412,6 +509,12 @@ function App() {
 
   const handleAddToCart = useCallback(
     (product, quantity = 1, variantText) => {
+      if (!currentUser) {
+        setAuthNotice('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng.')
+        pushRoute({ ...DEFAULT_ROUTE, page: 'login' })
+        return
+      }
+
       const variant = variantText || getDefaultVariant(product)
       const key = `${product.id}::${variant}`
 
@@ -441,7 +544,7 @@ function App() {
       const label = quantity > 1 ? `${quantity} × "${product.shortName}"` : `"${product.shortName}"`
       showToast(`Đã thêm ${label} vào giỏ`)
     },
-    [showToast],
+    [currentUser, pushRoute, showToast],
   )
 
   const handleUpdateCartQty = useCallback((itemKey, delta) => {
@@ -565,6 +668,7 @@ function App() {
       <LoginPage
         onNavigate={handleNavigate}
         onLoginSuccess={handleLoginSuccess}
+        notice={authNotice}
       />
     )
   }
@@ -573,7 +677,62 @@ function App() {
     return <RegisterPage onNavigate={handleNavigate} />
   }
 
+  const needsAuth =
+    route.page === 'admin' || PROTECTED_CUSTOMER_PAGES.has(route.page)
+
+  if (isCheckingAuth && needsAuth) {
+    return null
+  }
+
+  // Route guard khi truy cập trực tiếp bằng URL
+  if (needsAuth && !currentUser) {
+    const fallbackNotice =
+      authNotice ||
+      (route.page === 'admin'
+        ? 'Vui lòng đăng nhập bằng tài khoản quản trị viên.'
+        : 'Vui lòng đăng nhập để sử dụng chức năng này.')
+    return (
+      <LoginPage
+        onNavigate={handleNavigate}
+        onLoginSuccess={handleLoginSuccess}
+        notice={fallbackNotice}
+      />
+    )
+  }
+
   // Khu vực Quản trị (Admin)
+  if (route.page === 'admin' && currentUser?.role !== 'admin') {
+    return (
+      <CustomerLayout
+        activePage="home"
+        cartCount={currentUser ? cartSummary.totalQty : 0}
+        toastMessage={toastMessage || 'Bạn không có quyền truy cập trang quản trị.'}
+        searchQuery={searchQuery}
+        currentUser={currentUser}
+        onSearchChange={setSearchQuery}
+        onSearchSubmit={handleSearchSubmit}
+        onNavigate={handleNavigate}
+        onLogout={handleLogout}
+        isChatOpen={isChatOpen}
+        onSetChatOpen={setIsChatOpen}
+      >
+        <section className="container" style={{ padding: '64px 16px', textAlign: 'center' }}>
+          <h1 style={{ marginBottom: '12px' }}>Không có quyền truy cập</h1>
+          <p style={{ marginBottom: '20px' }}>
+            Trang quản trị chỉ dành cho tài khoản Quản trị viên.
+          </p>
+          <button
+            type="button"
+            className="pending-page__btn pending-page__btn--primary"
+            onClick={() => handleNavigate('home')}
+          >
+            Về trang chủ
+          </button>
+        </section>
+      </CustomerLayout>
+    )
+  }
+
   if (route.page === 'admin') {
     const activeNavItem =
       ADMIN_NAV_ITEMS.find((item) => item.id === route.adminTab) || ADMIN_NAV_ITEMS[0]
@@ -821,8 +980,10 @@ function App() {
     return (
       <AdminLayout
         activeTab={route.adminTab}
+        currentUser={currentUser}
         onSelectTab={(tabId) => handleNavigateAdmin(tabId)}
         onNavigateStorefront={() => handleNavigate('home')}
+        onLogout={handleLogout}
         searchQuery={adminSearchQuery}
         onSearchChange={setAdminSearchQuery}
         headerAction={adminHeaderAction}
@@ -943,7 +1104,7 @@ function App() {
   return (
     <CustomerLayout
       activePage={headerActivePage}
-      cartCount={cartSummary.totalQty}
+      cartCount={currentUser ? cartSummary.totalQty : 0}
       toastMessage={toastMessage}
       searchQuery={searchQuery}
       currentUser={currentUser}

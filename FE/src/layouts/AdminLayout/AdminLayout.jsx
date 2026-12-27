@@ -5,8 +5,10 @@ import './AdminLayout.css'
 
 function AdminLayout({
   activeTab = 'dashboard',
+  currentUser = null,
   onSelectTab,
   onNavigateStorefront,
+  onLogout,
   searchQuery = '',
   onSearchChange,
   headerAction = null,
@@ -75,8 +77,12 @@ function AdminLayout({
               AD
             </span>
             <div className="admin-profile__info">
-              <p className="admin-profile__role">Quản trị viên</p>
-              <p className="admin-profile__email">admin@goodminton.vn</p>
+              <p className="admin-profile__role">
+                {currentUser?.name || 'Quản trị viên'}
+              </p>
+              <p className="admin-profile__email">
+                {currentUser?.email || 'admin@goodminton.vn'}
+              </p>
             </div>
           </div>
         </div>
@@ -130,6 +136,20 @@ function AdminLayout({
               </span>
               <span>Xem trang bán hàng</span>
             </a>
+
+            {onLogout && (
+              <button
+                type="button"
+                className="admin-storefront-link"
+                style={{ width: '100%', background: 'transparent', border: 0, cursor: 'pointer', fontFamily: 'inherit', marginTop: '4px' }}
+                onClick={onLogout}
+              >
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  logout
+                </span>
+                <span>Đăng xuất</span>
+              </button>
+            )}
           </div>
         </aside>
 

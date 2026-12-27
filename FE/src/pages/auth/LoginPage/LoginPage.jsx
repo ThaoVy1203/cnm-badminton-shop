@@ -1,36 +1,54 @@
 import { useState } from 'react'
+import { loginApi } from '../../../api/authApi'
 import logoHeader from '../../../assets/images/logo_header.png'
 import '../Auth.css'
 
-function LoginPage({ onNavigate, onLoginSuccess }) {
+function LoginPage({ onNavigate, onLoginSuccess, notice = '' }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [remember, setRemember] = useState(false)
+  const [remember, setRemember] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
-  const [feedback, setFeedback] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [feedback, setFeedback] = useState(null)
 
-  const handleSubmit = (event) => {
+  const displayFeedback = feedback || (notice ? { type: 'info', text: notice } : null)
+
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    const raw = username.trim()
-    const isEmail = raw.includes('@')
-    const displayName = raw
-      ? isEmail
-        ? raw.split('@')[0]
-        : raw
-      : 'minhtuan'
-    const email = isEmail ? raw : `${displayName}@gmail.com`
+    if (isSubmitting) return
 
-    onLoginSuccess?.({
-      username: displayName,
-      email,
-    })
+    setFeedback(null)
+    setIsSubmitting(true)
+
+    try {
+      const data = await loginApi({
+        login: username.trim(),
+        password,
+      })
+      onLoginSuccess?.(data.user, data.token, remember)
+    } catch (error) {
+      const serverMessage = error.response?.data?.message
+      const validationErrors = error.response?.data?.errors
+      const firstValidationError = validationErrors
+        ? Object.values(validationErrors).flat()[0]
+        : null
+
+      setFeedback({
+        type: 'error',
+        text:
+          firstValidationError ||
+          serverMessage ||
+          'Không thể kết nối máy chủ. Vui lòng thử lại.',
+      })
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const handleSocialLogin = (provider) => {
-    setFeedback(`Đang kết nối đăng nhập với ${provider}...`)
-    onLoginSuccess?.({
-      username: 'minhtuan',
-      email: 'minhtuan@gmail.com',
+    setFeedback({
+      type: 'info',
+      text: `Đăng nhập bằng ${provider} sẽ sớm được cập nhật.`,
     })
   }
 
@@ -78,12 +96,15 @@ function LoginPage({ onNavigate, onLoginSuccess }) {
             </p>
           </div>
 
-          {feedback && (
-            <div className="auth-feedback" role="status">
+          {displayFeedback && (
+            <div
+              className={`auth-feedback ${displayFeedback.type === 'error' ? 'auth-feedback--error' : ''}`}
+              role="status"
+            >
               <span className="material-symbols-outlined" aria-hidden="true">
-                check_circle
+                {displayFeedback.type === 'error' ? 'error' : 'info'}
               </span>
-              <span>{feedback}</span>
+              <span>{displayFeedback.text}</span>
             </div>
           )}
 
@@ -144,15 +165,22 @@ function LoginPage({ onNavigate, onLoginSuccess }) {
                 className="auth-forgot"
                 onClick={(event) => {
                   event.preventDefault()
-                  setFeedback('Chức năng quên mật khẩu sẽ sớm được cập nhật.')
+                  setFeedback({
+                    type: 'info',
+                    text: 'Chức năng quên mật khẩu sẽ sớm được cập nhật.',
+                  })
                 }}
               >
                 Quên mật khẩu?
               </a>
             </div>
 
-            <button type="submit" className="auth-submit-btn">
-              Đăng nhập
+            <button
+              type="submit"
+              className="auth-submit-btn"
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
             </button>
           </form>
 

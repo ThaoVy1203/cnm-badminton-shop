@@ -1,33 +1,19 @@
 <?php
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\HealthController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/health', function () {
-    try {
-        DB::select('SELECT 1');
+Route::get('/health', HealthController::class);
+Route::post('/login', [AuthController::class, 'login']);
 
-        return response()->json([
-            'status' => 'ok',
-            'app' => config('app.name'),
-            'database' => 'connected',
-            'connection' => config('database.default'),
-            'timestamp' => now()->toIso8601String(),
-        ]);
-    } catch (\Throwable $e) {
-        return response()->json([
-            'status' => 'error',
-            'app' => config('app.name'),
-            'database' => 'disconnected',
-            'message' => app()->hasDebugModeEnabled()
-                ? $e->getMessage()
-                : 'Database connection failed.',
-            'timestamp' => now()->toIso8601String(),
-        ], 500);
-    }
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/me', [AuthController::class, 'me']);
+    Route::post('/logout', [AuthController::class, 'logout']);
+    // Các API khách hàng cần đăng nhập (cart, orders, addresses, profile...)
 });
 
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
+Route::prefix('admin')->middleware(['auth:sanctum', 'admin'])->group(function () {
+    Route::get('/ping', fn () => response()->json(['status' => 'ok']));
+    // Các API Admin (products, categories, orders, users, payments...)
+});

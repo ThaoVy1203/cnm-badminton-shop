@@ -1,6 +1,26 @@
 import axios from 'axios'
 
+const TOKEN_KEY = 'goodminton_token'
 const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+
+export function getAuthToken() {
+  return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY)
+}
+
+export function setAuthToken(token, remember = true) {
+  clearAuthToken()
+  if (!token) return
+  if (remember) {
+    localStorage.setItem(TOKEN_KEY, token)
+  } else {
+    sessionStorage.setItem(TOKEN_KEY, token)
+  }
+}
+
+export function clearAuthToken() {
+  localStorage.removeItem(TOKEN_KEY)
+  sessionStorage.removeItem(TOKEN_KEY)
+}
 
 const api = axios.create({
   baseURL: `${apiBaseUrl}/api`,
@@ -8,7 +28,26 @@ const api = axios.create({
     Accept: 'application/json',
     'Content-Type': 'application/json',
   },
-  withCredentials: true,
 })
+
+api.interceptors.request.use((config) => {
+  const token = getAuthToken()
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const requestUrl = error.config?.url || ''
+    if (error.response?.status === 401 && !requestUrl.includes('/login') && getAuthToken()) {
+      clearAuthToken()
+      window.dispatchEvent(new Event('auth:unauthorized'))
+    }
+    return Promise.reject(error)
+  },
+)
 
 export default api

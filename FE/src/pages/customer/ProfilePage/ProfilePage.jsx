@@ -1,23 +1,6 @@
 import { useState } from 'react'
 import './ProfilePage.css'
 
-const INITIAL_ADDRESSES = [
-  {
-    id: 1,
-    recipient: 'Nguyễn Minh Tuấn',
-    phone: '0905 123 456',
-    detail: '120 Nguyễn Văn Linh, P.Nam Dương, Q.Hải Châu, TP.Đà Nẵng',
-    isDefault: true,
-  },
-  {
-    id: 2,
-    recipient: 'Nguyễn Minh Tuấn',
-    phone: '0905 123 456',
-    detail: '48 Cao Thắng, P.Thanh Bình, Q.Hải Châu, TP.Đà Nẵng',
-    isDefault: false,
-  },
-]
-
 const PROFILE_TABS = [
   { id: 'info', label: 'Thông tin cá nhân', heading: 'Hồ sơ cá nhân', icon: 'person' },
   { id: 'addresses', label: 'Sổ địa chỉ', heading: 'Sổ địa chỉ', icon: 'location_on' },
@@ -35,26 +18,28 @@ function ProfilePage({
   activeTab = 'info',
   onTabChange,
   currentUser,
+  addresses = [],
+  onAddAddress,
+  onSetDefaultAddress,
   onUpdateProfile,
   onLogout,
   onNavigate,
 }) {
   // Personal info state
   const [profileForm, setProfileForm] = useState({
-    fullName: currentUser?.fullName || 'Nguyễn Minh Tuấn',
-    phone: currentUser?.phone || '0905 123 456',
-    email: currentUser?.email || 'minhtuan@gmail.com',
-    dob: currentUser?.dob || '1998-05-14',
+    fullName: currentUser?.fullName || '',
+    phone: currentUser?.phone || '',
+    email: currentUser?.email || '',
+    dob: currentUser?.dob || '',
     gender: currentUser?.gender || 'male',
   })
   const [sidebarInfo, setSidebarInfo] = useState({
-    fullName: profileForm.fullName,
+    fullName: profileForm.fullName || currentUser?.username || 'Khách hàng',
     email: profileForm.email,
   })
   const [profileFeedback, setProfileFeedback] = useState('')
 
-  // Addresses state
-  const [addresses, setAddresses] = useState(INITIAL_ADDRESSES)
+  // Addresses form state
   const [showAddAddress, setShowAddAddress] = useState(false)
   const [newAddress, setNewAddress] = useState({
     recipient: '',
@@ -89,24 +74,13 @@ function ProfilePage({
     const detail = newAddress.detail.trim()
     if (!recipient || !phone || !detail) return
 
-    setAddresses((prev) => [
-      ...prev,
-      {
-        id: Date.now(),
-        recipient,
-        phone,
-        detail,
-        isDefault: prev.length === 0,
-      },
-    ])
+    onAddAddress?.({ recipient, phone, detail })
     setNewAddress({ recipient: '', phone: '', detail: '' })
     setShowAddAddress(false)
   }
 
   const handleSetDefaultAddress = (addressId) => {
-    setAddresses((prev) =>
-      prev.map((addr) => ({ ...addr, isDefault: addr.id === addressId })),
-    )
+    onSetDefaultAddress?.(addressId)
   }
 
   const handleSavePassword = (event) => {

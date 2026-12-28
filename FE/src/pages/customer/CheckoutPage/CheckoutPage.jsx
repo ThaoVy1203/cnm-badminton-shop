@@ -9,22 +9,26 @@ function CheckoutPage({
   discount,
   total,
   totalQty,
+  currentUser = null,
+  addresses = [],
   onPlaceOrder,
   onNavigate,
 }) {
-  const [formData, setFormData] = useState({
-    name: 'Nguyễn Minh Tuấn',
-    phone: '0905 123 456',
-    email: 'minhtuan@gmail.com',
-    address: '120 Nguyễn Văn Linh, P.Nam Dương, Q.Hải Châu, TP.Đà Nẵng',
-    note: '',
-  })
+  const defaultAddress = addresses.find((addr) => addr.isDefault) || addresses[0] || null
+  const [formOverrides, setFormOverrides] = useState({})
+  const formData = {
+    name: formOverrides.name ?? defaultAddress?.recipient ?? currentUser?.fullName ?? '',
+    phone: formOverrides.phone ?? defaultAddress?.phone ?? currentUser?.phone ?? '',
+    email: formOverrides.email ?? currentUser?.email ?? '',
+    address: formOverrides.address ?? defaultAddress?.detail ?? '',
+    note: formOverrides.note ?? '',
+  }
   const [paymentMethod, setPaymentMethod] = useState('cod')
   const [orderSubmitted, setOrderSubmitted] = useState(null)
   const successRef = useRef(null)
 
   const handleFieldChange = (field) => (event) => {
-    setFormData((prev) => ({ ...prev, [field]: event.target.value }))
+    setFormOverrides((prev) => ({ ...prev, [field]: event.target.value }))
   }
 
   const handleSubmit = (event) => {

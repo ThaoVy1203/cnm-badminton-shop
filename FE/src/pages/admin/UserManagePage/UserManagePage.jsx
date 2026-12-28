@@ -1,95 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { getAdminUsersApi } from '../../../api/adminApi'
+import { formatDateOnlyVN } from '../../../api/customerApi'
+import { formatPrice } from '../../../data/products'
 import './UserManagePage.css'
 
-const INITIAL_USERS = [
-  {
-    id: 'usr-1',
-    code: '#KH-001',
-    initials: 'MK',
-    avatarVariant: 'neutral',
-    name: 'Nguyễn Minh Khôi',
-    email: 'khoi.nguyen@gmail.com',
-    phone: '0903 456 789',
-    orders: 14,
-    spent: '24.850.000₫',
-    status: 'Hoạt động',
-    address: '128 Lê Lợi, Phường Bến Thành, Quận 1, TP. HCM',
-    joined: 'Tham gia từ: 15/03/2025 · Đăng nhập gần nhất: 24/12/2026',
-  },
-  {
-    id: 'usr-2',
-    code: '#KH-002',
-    initials: 'TH',
-    avatarVariant: 'neutral',
-    name: 'Trần Thu Hà',
-    email: 'thuha.sport@gmail.com',
-    phone: '0912 334 890',
-    orders: 9,
-    spent: '28.400.000₫',
-    status: 'Hoạt động',
-    address: '45 Nguyễn Thị Minh Khai, Quận 1, TP. HCM',
-    joined: 'Tham gia từ: 01/01/2025 · Đăng nhập gần nhất: 25/12/2026',
-  },
-  {
-    id: 'usr-3',
-    code: '#KH-003',
-    initials: 'LN',
-    avatarVariant: 'neutral',
-    name: 'Lê Hoàng Nam',
-    email: 'nam.le@yahoo.com',
-    phone: '0987 112 233',
-    orders: 5,
-    spent: '7.420.000₫',
-    status: 'Hoạt động',
-    address: '42 Nguyễn Trãi, Phường 3, Quận 5, TP. HCM',
-    joined: 'Tham gia từ: 20/06/2025 · Đăng nhập gần nhất: 22/12/2026',
-  },
-  {
-    id: 'usr-4',
-    code: '#KH-004',
-    initials: 'GH',
-    avatarVariant: 'neutral',
-    name: 'Phạm Gia Huy',
-    email: 'giahuy.bdm@gmail.com',
-    phone: '0934 789 221',
-    orders: 2,
-    spent: '6.300.000₫',
-    status: 'Hoạt động',
-    address: '210 Hai Bà Trưng, Quận 1, TP. HCM',
-    joined: 'Tham gia từ: 10/04/2025 · Đăng nhập gần nhất: 24/12/2026',
-  },
-  {
-    id: 'usr-5',
-    code: '#KH-005',
-    initials: 'LA',
-    avatarVariant: 'neutral',
-    name: 'Đỗ Lan Anh',
-    email: 'lananh.do@gmail.com',
-    phone: '0977 889 900',
-    orders: 11,
-    spent: '16.340.000₫',
-    status: 'Hoạt động',
-    address: '89 Hai Bà Trưng, Quận 1, TP. HCM',
-    joined: 'Tham gia từ: 08/02/2025 · Đăng nhập gần nhất: 23/12/2026',
-  },
-  {
-    id: 'usr-6',
-    code: '#KH-006',
-    initials: 'ĐT',
-    avatarVariant: 'error',
-    name: 'Vũ Đức Thịnh',
-    email: 'thinh.vu@outlook.com',
-    phone: '0909 334 455',
-    orders: 2,
-    spent: '1.890.000₫',
-    status: 'Tạm khóa',
-    address: '19 Cộng Hòa, Quận Tân Bình, TP. HCM',
-    joined: 'Tham gia từ: 12/09/2025 · Đăng nhập gần nhất: 10/11/2026',
-  },
-]
-
 function getInitials(name) {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return 'KH'
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
@@ -97,6 +13,27 @@ function getInitials(name) {
 
 function getAvatarVariant(status) {
   return status === 'Tạm khóa' ? 'error' : 'neutral'
+}
+
+function mapAdminUser(user) {
+  const statusLabel = user.status === 'locked' ? 'Tạm khóa' : 'Hoạt động'
+  const joinedDate = formatDateOnlyVN(user.created_at) || '—'
+  const lastLoginDate = user.last_login_at ? formatDateOnlyVN(user.last_login_at) : 'Chưa đăng nhập'
+
+  return {
+    id: String(user.id),
+    code: user.code || `#KH-${String(user.id).padStart(3, '0')}`,
+    initials: getInitials(user.name),
+    avatarVariant: getAvatarVariant(statusLabel),
+    name: user.name,
+    email: user.email,
+    phone: user.phone || 'Chưa cập nhật',
+    orders: Number(user.orders_count ?? 0),
+    spent: formatPrice(user.total_spent ?? 0),
+    status: statusLabel,
+    address: user.default_address || 'Chưa cập nhật địa chỉ',
+    joined: `Tham gia từ: ${joinedDate} · Đăng nhập gần nhất: ${lastLoginDate}`,
+  }
 }
 
 function parseUserSubPath(adminSubPath) {
@@ -140,7 +77,9 @@ export default function UserManagePage({
   registerBackFromSubView,
   onViewUserOrders,
 }) {
-  const [users, setUsers] = useState(INITIAL_USERS)
+  const [users, setUsers] = useState([])
+  const [totalOrdersKpi, setTotalOrdersKpi] = useState(0)
+  const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [currentPage, setCurrentPage] = useState(1)
@@ -148,6 +87,28 @@ export default function UserManagePage({
   const [formState, setFormState] = useState(null)
 
   const toastTimerRef = useRef(null)
+
+  useEffect(() => {
+    let isMounted = true
+    getAdminUsersApi()
+      .then(({ items, kpi }) => {
+        if (!isMounted) return
+        setUsers(items.map(mapAdminUser))
+        setTotalOrdersKpi(Number(kpi?.total_orders ?? 0))
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setUsers([])
+      })
+      .finally(() => {
+        if (!isMounted) return
+        setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   const showToast = (msg) => {
     setToastMessage(msg)
@@ -636,14 +597,17 @@ export default function UserManagePage({
     )
   }
 
+  const activeCustomersCount = users.filter((u) => u.status === 'Hoạt động').length
+  const lockedCustomersCount = users.filter((u) => u.status === 'Tạm khóa').length
+
   return (
     <div className="user-manage-page">
       <section aria-label="Thống kê khách hàng" className="user-kpi-grid">
         <article className="user-kpi-card">
           <div className="user-kpi-text">
             <p className="user-kpi-label">Tổng khách hàng</p>
-            <p className="user-kpi-value">1.284</p>
-            <p className="user-kpi-note is-primary">+68 khách hàng mới</p>
+            <p className="user-kpi-value">{users.length.toLocaleString('vi-VN')}</p>
+            <p className="user-kpi-note is-primary">Tài khoản đăng ký</p>
           </div>
           <span className="user-kpi-icon is-primary-container" aria-hidden="true">
             <span className="material-symbols-outlined">group</span>
@@ -653,7 +617,7 @@ export default function UserManagePage({
         <article className="user-kpi-card">
           <div className="user-kpi-text">
             <p className="user-kpi-label">Đang hoạt động</p>
-            <p className="user-kpi-value">1.270</p>
+            <p className="user-kpi-value">{activeCustomersCount.toLocaleString('vi-VN')}</p>
             <p className="user-kpi-note">Tài khoản mua sắm</p>
           </div>
           <span className="user-kpi-icon is-neutral-green" aria-hidden="true">
@@ -664,8 +628,8 @@ export default function UserManagePage({
         <article className="user-kpi-card">
           <div className="user-kpi-text">
             <p className="user-kpi-label">Tổng đơn hàng</p>
-            <p className="user-kpi-value">184</p>
-            <p className="user-kpi-note">Trong tháng 12</p>
+            <p className="user-kpi-value">{totalOrdersKpi.toLocaleString('vi-VN')}</p>
+            <p className="user-kpi-note">Trên toàn hệ thống</p>
           </div>
           <span className="user-kpi-icon is-neutral-green" aria-hidden="true">
             <span className="material-symbols-outlined">receipt_long</span>
@@ -675,7 +639,7 @@ export default function UserManagePage({
         <article className="user-kpi-card">
           <div className="user-kpi-text">
             <p className="user-kpi-label">Tài khoản tạm khóa</p>
-            <p className="user-kpi-value is-error">14</p>
+            <p className="user-kpi-value is-error">{lockedCustomersCount.toLocaleString('vi-VN')}</p>
             <p className="user-kpi-note is-error">Cần rà soát</p>
           </div>
           <span className="user-kpi-icon is-error" aria-hidden="true">
@@ -738,7 +702,13 @@ export default function UserManagePage({
               </tr>
             </thead>
             <tbody>
-              {filteredUsers.length === 0 ? (
+              {isLoading ? (
+                <tr>
+                  <td colSpan={6} className="user-empty-cell">
+                    Đang tải danh sách khách hàng...
+                  </td>
+                </tr>
+              ) : filteredUsers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="user-empty-cell">
                     Không tìm thấy khách hàng phù hợp với bộ lọc hiện tại.
@@ -837,7 +807,7 @@ export default function UserManagePage({
           <p className="user-count-text">
             {isFiltering
               ? `Hiển thị ${filteredUsers.length} khách hàng phù hợp`
-              : `Hiển thị 1–${users.length} trên 1.284 khách hàng`}
+              : `Hiển thị ${users.length} khách hàng`}
           </p>
 
           <div className="user-pagination" role="navigation" aria-label="Phân trang khách hàng">

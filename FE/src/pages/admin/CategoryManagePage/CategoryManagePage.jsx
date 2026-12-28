@@ -1,80 +1,6 @@
 import { useEffect, useState } from 'react'
+import { getAdminCategoriesApi } from '../../../api/adminApi'
 import './CategoryManagePage.css'
-
-const INITIAL_CATEGORIES = [
-  {
-    id: 1,
-    code: '#CAT-001',
-    name: 'Vợt cầu lông',
-    slug: 'vot-cau-long',
-    productCount: 48,
-    displayOrder: 1,
-    visible: true,
-    image: '/images/Categories/racket.jpeg',
-    imageName: 'racket.jpeg',
-    alt: 'Vợt cầu lông',
-    warranty: '6 tháng',
-    displayAreas: 'Menu chính, Trang chủ, Bộ lọc cửa hàng',
-    description:
-      'Danh mục chủ lực gồm các dòng vợt cầu lông chính hãng Yonex, Victor, Lining. Áp dụng bảo hành khung vợt 6 tháng theo quy chuẩn Goodminton.',
-    performanceSummary:
-      'Menu chính, Trang chủ, Bộ lọc cửa hàng · 41 còn hàng, 5 sắp hết, 2 hết hàng · Doanh thu tháng: 184.500.000 ₫',
-  },
-  {
-    id: 2,
-    code: '#CAT-002',
-    name: 'Giày cầu lông',
-    slug: 'giay-cau-long',
-    productCount: 32,
-    displayOrder: 2,
-    visible: true,
-    image: '/images/Categories/shoes.jpeg',
-    imageName: 'shoes.jpeg',
-    alt: 'Giày cầu lông',
-    warranty: '_',
-    displayAreas: 'Menu chính, Trang chủ, Bộ lọc cửa hàng',
-    description:
-      'Các dòng giày cầu lông chuyên dụng bám sân thảm, đệm Power Cushion và hỗ trợ cổ chân cho thi đấu phong trào và chuyên nghiệp.',
-    performanceSummary:
-      'Menu chính, Trang chủ, Bộ lọc cửa hàng · 28 còn hàng, 3 sắp hết, 1 hết hàng · Doanh thu tháng: 112.800.000 ₫',
-  },
-  {
-    id: 3,
-    code: '#CAT-003',
-    name: 'Quần áo',
-    slug: 'quan-ao',
-    productCount: 24,
-    displayOrder: 3,
-    visible: false,
-    image: '/images/Categories/clothes.jpeg',
-    imageName: 'clothes.jpeg',
-    alt: 'Quần áo cầu lông',
-    warranty: '_',
-    displayAreas: 'Bộ lọc cửa hàng',
-    description:
-      'Trang phục thi đấu thoáng khí Dry-Fit, áo cầu lông đội tuyển và quần thể thao co giãn 4 chiều.',
-    performanceSummary:
-      'Bộ lọc cửa hàng · 20 còn hàng, 4 sắp hết, 0 hết hàng · Doanh thu tháng: 36.400.000 ₫',
-  },
-  {
-    id: 4,
-    code: '#CAT-004',
-    name: 'Phụ kiện',
-    slug: 'phu-kien',
-    productCount: 44,
-    displayOrder: 4,
-    visible: true,
-    image: '/images/Categories/phukien.jpeg',
-    imageName: 'phukien.jpeg',
-    alt: 'Phụ kiện cầu lông',
-    warranty: '_',
-    displayAreas: 'Menu chính, Trang chủ, Bộ lọc cửa hàng',
-    description:
-      'Phụ kiện thi đấu gồm quấn cán vợt, cước đan vợt, bao vợt đa năng và ống cầu lông tiêu chuẩn.',
-    performanceSummary:
-      'Menu chính, Trang chủ, Bộ lọc cửa hàng · 38 còn hàng, 4 sắp hết, 2 hết hàng · Doanh thu tháng: 64.200.000 ₫',
-  },
-]
 
 const WARRANTY_OPTIONS = [
   { label: '6 tháng', value: '6 tháng' },
@@ -82,6 +8,28 @@ const WARRANTY_OPTIONS = [
   { label: '12 tháng', value: '12 tháng' },
   { label: 'Không áp dụng (_)', value: '_' },
 ]
+
+function mapAdminCategory(cat, index) {
+  const warranty = cat.common_warranty_months ? `${cat.common_warranty_months} tháng` : '_'
+  return {
+    id: cat.id,
+    code: cat.code || `#CAT-${String(cat.id).padStart(3, '0')}`,
+    name: cat.name,
+    slug: cat.slug,
+    productCount: Number(cat.products_count ?? 0),
+    displayOrder: index + 1,
+    visible: Boolean(cat.is_visible),
+    image: cat.image_url || '/images/Categories/racket.jpeg',
+    imageName: cat.image_name || 'category.jpeg',
+    alt: cat.name,
+    warranty,
+    displayAreas: cat.is_visible
+      ? 'Menu chính, Trang chủ, Bộ lọc cửa hàng'
+      : 'Đang ẩn khỏi cửa hàng',
+    description: cat.description || '',
+    subcategories: cat.subcategories || [],
+  }
+}
 
 function toSlug(value) {
   return value
@@ -138,8 +86,30 @@ function CategoryManagePage({
   registerBackFromSubView,
   onViewCategoryProducts,
 }) {
-  const [categories, setCategories] = useState(INITIAL_CATEGORIES)
+  const [categories, setCategories] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
   const [formState, setFormState] = useState(null)
+
+  useEffect(() => {
+    let isMounted = true
+    getAdminCategoriesApi()
+      .then((list) => {
+        if (!isMounted) return
+        setCategories(list.map(mapAdminCategory))
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setCategories([])
+      })
+      .finally(() => {
+        if (!isMounted) return
+        setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   const subView = parseCategorySubPath(adminSubPath)
   const activeCategory = subView?.categoryId
@@ -678,6 +648,16 @@ function CategoryManagePage({
             <span>Chỉnh sửa danh mục</span>
           </a>
         </div>
+      </div>
+    )
+  }
+
+  if (isLoading && categories.length === 0) {
+    return (
+      <div className="admin-categories">
+        <section className="cat-table-card" style={{ padding: '24px', textAlign: 'center' }}>
+          <p>Đang tải danh sách danh mục...</p>
+        </section>
       </div>
     )
   }

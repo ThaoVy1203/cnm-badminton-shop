@@ -6,9 +6,13 @@ import {
   logoutApi,
 } from './api/authApi'
 import { clearAuthToken, getAuthToken, setAuthToken } from './api/axios'
+import {
+  getAddressesApi,
+  getCartApi,
+  getOrdersApi,
+  mapCartItemFromApi,
+} from './api/customerApi'
 import { ADMIN_NAV_ITEMS } from './data/adminNav'
-import { orders as initialOrders } from './data/orders'
-import { products } from './data/products'
 import AdminLayout from './layouts/AdminLayout/AdminLayout'
 import CustomerLayout from './layouts/CustomerLayout/CustomerLayout'
 import CategoryManagePage from './pages/admin/CategoryManagePage/CategoryManagePage'
@@ -35,31 +39,6 @@ import ProductDetailPage from './pages/customer/ProductDetailPage/ProductDetailP
 import ProductsPage from './pages/customer/ProductsPage/ProductsPage'
 import ProfilePage from './pages/customer/ProfilePage/ProfilePage'
 import './App.css'
-
-const INITIAL_CART_ITEMS = [
-  {
-    key: '1::Màu sắc Xanh Ngọc / Đen · Trọng lượng 4U',
-    productId: products[0].id,
-    brand: products[0].brand,
-    name: products[0].name,
-    shortName: products[0].shortName,
-    price: products[0].price,
-    image: products[0].image,
-    variant: 'Trọng lượng 4U · Màu Xanh Ngọc / Đen',
-    quantity: 1,
-  },
-  {
-    key: '3::Màu sắc Đen / Bạc hà · Kích cỡ 42',
-    productId: products[2].id,
-    brand: products[2].brand,
-    name: products[2].name,
-    shortName: products[2].shortName,
-    price: products[2].price,
-    image: products[2].image,
-    variant: 'Size 42 · Màu Đen / Bạc hà',
-    quantity: 1,
-  },
-]
 
 const DEFAULT_ROUTE = {
   page: 'home',
@@ -258,8 +237,10 @@ function App() {
   const [isCheckingAuth, setIsCheckingAuth] = useState(() => Boolean(getAuthToken()))
   const [authNotice, setAuthNotice] = useState('')
   const [authNoticeType, setAuthNoticeType] = useState('info')
-  const [cartItems, setCartItems] = useState(INITIAL_CART_ITEMS)
-  const [orders, setOrders] = useState(initialOrders)
+  const [cartItems, setCartItems] = useState([])
+  const [orders, setOrders] = useState([])
+  const [addresses, setAddresses] = useState([])
+  const [isLoadingCustomerData, setIsLoadingCustomerData] = useState(false)
   const [promoCode, setPromoCode] = useState('')
   const [promoDiscountRate, setPromoDiscountRate] = useState(0)
   const [toastMessage, setToastMessage] = useState('')
@@ -394,6 +375,9 @@ function App() {
   useEffect(() => {
     const handleUnauthorized = () => {
       setCurrentUser(null)
+      setCartItems([])
+      setOrders([])
+      setAddresses([])
       setAuthNotice('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.')
       setAuthNoticeType('info')
       setRoute({ ...DEFAULT_ROUTE, page: 'login' })
@@ -404,6 +388,31 @@ function App() {
     window.addEventListener('auth:unauthorized', handleUnauthorized)
     return () => window.removeEventListener('auth:unauthorized', handleUnauthorized)
   }, [])
+
+  useEffect(() => {
+    if (!currentUser?.id) return
+
+    let isMounted = true
+    Promise.all([
+      getCartApi().catch(() => null),
+      getOrdersApi().catch(() => ({ items: [] })),
+      getAddressesApi().catch(() => []),
+    ])
+      .then(([cartData, ordersData, addressList]) => {
+        if (!isMounted) return
+        setCartItems((cartData?.items || []).map(mapCartItemFromApi))
+        setOrders(ordersData?.items || [])
+        setAddresses(addressList || [])
+      })
+      .finally(() => {
+        if (!isMounted) return
+        setIsLoadingCustomerData(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [currentUser?.id])
 
   const handleEmailCampaignSent = useCallback(() => {
     setEmailSent(true)
@@ -530,6 +539,7 @@ function App() {
       if (token) {
         setAuthToken(token, remember)
       }
+      setIsLoadingCustomerData(true)
       setCurrentUser(normalized)
       setAuthNotice('')
       setAuthNoticeType('info')
@@ -547,6 +557,11 @@ function App() {
     const token = getAuthToken()
     clearAuthToken()
     setCurrentUser(null)
+    setCartItems([])
+    setOrders([])
+    setAddresses([])
+    setPromoCode('')
+    setPromoDiscountRate(0)
     pushRoute({ ...DEFAULT_ROUTE, page: 'home' })
     showToast('Đã đăng xuất.')
 
@@ -556,6 +571,25 @@ function App() {
       })
     }
   }, [pushRoute, showToast])
+
+  const handleAddAddress = useCallback(({ recipient, phone, detail }) => {
+    setAddresses((prev) => [
+      ...prev,
+      {
+        id: Date.now(),
+        recipient,
+        phone,
+        detail,
+        isDefault: prev.length === 0,
+      },
+    ])
+  }, [])
+
+  const handleSetDefaultAddress = useCallback((addressId) => {
+    setAddresses((prev) =>
+      prev.map((addr) => ({ ...addr, isDefault: addr.id === addressId })),
+    )
+  }, [])
 
   const handleViewDetail = useCallback(
     (productId) => {
@@ -697,10 +731,18 @@ function App() {
   const handleReorder = useCallback(
     (order) => {
       order.items.forEach((orderItem) => {
-        const matched = products.find((p) => p.id === orderItem.productId)
-        if (matched) {
-          handleAddToCart(matched, orderItem.quantity || 1)
-        }
+        handleAddToCart(
+          {
+            id: orderItem.productId || orderItem.id,
+            brand: '',
+            name: orderItem.name,
+            shortName: orderItem.name,
+            price: orderItem.unitPrice || orderItem.price,
+            image: orderItem.image,
+          },
+          orderItem.quantity || 1,
+          orderItem.variant,
+        )
       })
       handleNavigate('cart')
     },
@@ -1303,6 +1345,8 @@ function App() {
           discount={cartSummary.discount}
           total={cartSummary.total}
           totalQty={cartSummary.totalQty}
+          currentUser={currentUser}
+          addresses={addresses}
           onPlaceOrder={handlePlaceOrder}
           onNavigate={handleNavigate}
         />
@@ -1311,6 +1355,7 @@ function App() {
       {route.page === 'orders' && (
         <OrdersPage
           orders={orders}
+          isLoading={isLoadingCustomerData}
           onCancelOrder={handleCancelOrder}
           onReorder={handleReorder}
           onNavigate={handleNavigate}
@@ -1320,6 +1365,8 @@ function App() {
 
       {route.page === 'order-detail' && (
         <OrderDetailPage
+          key={route.orderId}
+          orderId={route.orderId}
           order={orders.find((item) => item.id === route.orderId) || null}
           onCancelOrder={handleCancelOrder}
           onNavigate={handleNavigate}
@@ -1330,9 +1377,13 @@ function App() {
 
       {route.page === 'profile' && (
         <ProfilePage
+          key={currentUser?.id || 'guest'}
           activeTab={route.profileTab || 'info'}
           onTabChange={(tab) => handleNavigate('profile', null, 'all', null, tab)}
           currentUser={currentUser}
+          addresses={addresses}
+          onAddAddress={handleAddAddress}
+          onSetDefaultAddress={handleSetDefaultAddress}
           onUpdateProfile={handleUpdateProfile}
           onLogout={handleLogout}
           onNavigate={handleNavigate}

@@ -1,14 +1,57 @@
+import { useEffect, useState } from 'react'
+import { getOrderDetailApi } from '../../../api/customerApi'
 import { ORDER_STATUS_META } from '../../../data/orders'
 import { formatPrice } from '../../../data/products'
 import './OrderDetailPage.css'
 
 function OrderDetailPage({
-  order,
+  orderId,
+  order: fallbackOrder = null,
   onCancelOrder,
   onNavigate,
   onViewDetail,
   onOpenChat,
 }) {
+  const [fetchedOrder, setFetchedOrder] = useState(null)
+  const [isLoading, setIsLoading] = useState(() => Boolean(orderId && !fallbackOrder))
+
+  useEffect(() => {
+    if (!orderId) return
+    let isMounted = true
+
+    getOrderDetailApi(orderId)
+      .then((detail) => {
+        if (!isMounted) return
+        setFetchedOrder(detail)
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setFetchedOrder(null)
+      })
+      .finally(() => {
+        if (!isMounted) return
+        setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [orderId])
+
+  const order = fetchedOrder || fallbackOrder
+
+  if (isLoading && !order) {
+    return (
+      <section className="od-section">
+        <div className="container">
+          <div className="od-not-found">
+            <p>Đang tải chi tiết đơn hàng...</p>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
   if (!order) {
     return (
       <section className="od-section">
@@ -234,6 +277,14 @@ function OrderDetailPage({
                     {order.shippingLabel || 'Miễn phí'}
                   </strong>
                 </div>
+                {order.discountAmount > 0 && (
+                  <div className="od-breakdown__row">
+                    <span>Giảm giá</span>
+                    <strong className="od-breakdown__ship tabular-nums">
+                      -{formatPrice(order.discountAmount)}
+                    </strong>
+                  </div>
+                )}
               </div>
 
               <div className="od-total-row">

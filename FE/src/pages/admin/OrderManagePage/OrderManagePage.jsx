@@ -1,167 +1,85 @@
 import { useEffect, useMemo, useState } from 'react'
+import { getAdminOrdersApi } from '../../../api/adminApi'
+import { formatDateOnlyVN, formatDateTimeVN } from '../../../api/customerApi'
+import { formatPrice } from '../../../data/products'
 import './OrderManagePage.css'
 
-const INITIAL_ORDERS = [
-  {
-    code: 'GC-2026-0850',
-    createdAt: '09:15 ngày 25/12/2026',
-    customer: 'Nguyễn Minh Tuấn',
-    initials: 'MT',
-    email: 'minhtuan@gmail.com',
-    phone: '0908 456 789',
-    address: '120 Cách Mạng Tháng 8, Quận 3, TP. HCM',
-    product: 'Giày Power Cushion 65Z3 (x2 món)',
-    spec: 'Size 41 · SL: 2',
-    image: '/images/Categories/shoes.jpeg',
-    productPrice: '3.420.000₫',
-    stringingFee: '0₫',
-    shippingFee: '30.000₫',
-    total: '3.450.000₫',
-    channel: 'COD',
-    paymentStatus: 'Chờ thu hộ',
-    status: 'pending',
-    statusLabel: 'Chờ xác nhận',
-    carrier: 'Giao hàng nội thành',
-    trackingCode: 'NT-GC-20260850',
-    estimatedDate: '27/12/2026',
-    note: 'Kiểm tra đúng size 41 và đóng gói hộp giày nguyên tem.',
-  },
-  {
-    code: 'GC-2026-0842',
-    createdAt: '10:32 ngày 24/12/2026',
-    customer: 'Trần Thu Hà',
-    initials: 'TH',
-    email: 'thuha.sport@gmail.com',
-    phone: '0912 334 890',
-    address: '45 Nguyễn Thị Minh Khai, Quận 1, TP. HCM',
-    product: 'Yonex Astrox 77 Pro (Căng 11kg)',
-    spec: 'Thông số: Căng 11kg · SL: 1',
-    image: '/images/Categories/racket.jpeg',
-    productPrice: '3.620.000₫',
-    stringingFee: '0₫',
-    shippingFee: '30.000₫',
-    total: '3.650.000₫',
-    channel: 'Stripe',
-    paymentStatus: 'Đã thanh toán',
-    status: 'shipping',
-    statusLabel: 'Đang giao',
-    carrier: 'Giao Hàng Nhanh (GHN)',
-    trackingCode: 'GHN-GC-20260842',
-    estimatedDate: '26/12/2026',
-    note: 'Kiểm tra tem chống giả, căng cước 11kg và đóng gói hộp cứng chống va đập.',
-  },
-  {
-    code: 'GC-2026-0839',
-    createdAt: '16:40 ngày 23/12/2026',
-    customer: 'Lê Quốc Bảo',
-    initials: 'QB',
-    email: 'quocbao@gmail.com',
-    phone: '0978 112 456',
-    address: '88 Lê Văn Sỹ, Phú Nhuận, TP. HCM',
-    product: 'Bao vợt Pro 9 ngăn & Quấn cán',
-    spec: 'Màu Xanh Rêu · SL: 1',
-    image: '/images/Categories/phukien.jpeg',
-    productPrice: '2.020.000₫',
-    stringingFee: '0₫',
-    shippingFee: '30.000₫',
-    total: '2.050.000₫',
-    channel: 'Stripe',
-    paymentStatus: 'Đã thanh toán',
-    status: 'shipping',
-    statusLabel: 'Đang giao',
-    carrier: 'Giao Hàng Nhanh (GHN)',
-    trackingCode: 'GHN-GC-20260839',
-    estimatedDate: '26/12/2026',
-    note: 'Tặng kèm 2 quấn cán màu đen theo chương trình tháng 12.',
-  },
-  {
-    code: 'GC-2026-0791',
-    createdAt: '14:12 ngày 20/12/2026',
-    customer: 'Phạm Gia Huy',
-    initials: 'GH',
-    email: 'giahuy.bdm@gmail.com',
-    phone: '0934 789 221',
-    address: '210 Hai Bà Trưng, Quận 1, TP. HCM',
-    product: 'Yonex Nanoflare 800 Pro (4U)',
-    spec: 'Trọng lượng 4U · Căng 10.5kg · SL: 1',
-    image: '/images/Categories/racket.jpeg',
-    productPrice: '4.920.000₫',
-    stringingFee: '0₫',
-    shippingFee: '30.000₫',
-    total: '4.950.000₫',
-    channel: 'Stripe',
-    paymentStatus: 'Đã thanh toán',
-    status: 'delivered',
-    statusLabel: 'Đã giao',
-    carrier: 'Giao Hàng Nhanh (GHN)',
-    trackingCode: 'GHN-GC-20260791',
-    estimatedDate: '22/12/2026',
-    note: 'Đã bàn giao thành công, khách đã kiểm tra tem bảo hành.',
-  },
-  {
-    code: 'GC-2026-0784',
-    createdAt: '11:05 ngày 18/12/2026',
-    customer: 'Vũ Anh Thư',
-    initials: 'AT',
-    email: 'anhthu.vu@gmail.com',
-    phone: '0903 551 908',
-    address: '15 Trần Hưng Đạo, Quận 5, TP. HCM',
-    product: 'Áo thi đấu Green Court Dry-Fit (x3)',
-    spec: 'Size M, L · SL: 3',
-    image: '/images/Categories/clothes.jpeg',
-    productPrice: '1.320.000₫',
-    stringingFee: '0₫',
-    shippingFee: '30.000₫',
-    total: '1.350.000₫',
-    channel: 'COD',
-    paymentStatus: 'Đã thanh toán',
-    status: 'delivered',
-    statusLabel: 'Đã giao',
-    carrier: 'Giao Hàng Tiết Kiệm (GHTK)',
-    trackingCode: 'GHTK-GC-20260784',
-    estimatedDate: '20/12/2026',
-    note: 'Đã thu hộ đủ 1.350.000₫.',
-  },
-  {
-    code: 'GC-2026-0762',
-    createdAt: '08:50 ngày 15/12/2026',
-    customer: 'Đỗ Hoàng Nam',
-    initials: 'HN',
-    email: 'hoangnam.do@gmail.com',
-    phone: '0918 223 645',
-    address: '302 Nguyễn Trãi, Thanh Xuân, Hà Nội',
-    product: 'Vợt Yonex Arcsaber 11 Pro (3U)',
-    spec: 'Trọng lượng 3U · SL: 1',
-    image: '/images/Categories/racket.jpeg',
-    productPrice: '3.760.000₫',
-    stringingFee: '0₫',
-    shippingFee: '30.000₫',
-    total: '3.790.000₫',
-    channel: 'COD',
-    paymentStatus: 'Đã hủy',
-    status: 'cancelled',
-    statusLabel: 'Đã huỷ',
-    carrier: 'Giao Hàng Nhanh (GHN)',
-    trackingCode: 'GHN-GC-20260762',
-    estimatedDate: '18/12/2026',
-    note: 'Khách yêu cầu hủy do đổi sang mẫu 4U.',
-  },
-]
+const STATUS_KEY_TO_LABEL = {
+  pending: 'Chờ xác nhận',
+  confirmed: 'Đã xác nhận',
+  shipping: 'Đang giao',
+  completed: 'Hoàn thành',
+  cancelled: 'Đã huỷ',
+}
 
 const STATUS_LABEL_TO_KEY = {
   'Chờ xác nhận': 'pending',
+  'Đã xác nhận': 'confirmed',
   'Đang giao': 'shipping',
-  'Đã giao': 'delivered',
+  'Hoàn thành': 'completed',
+  'Đã giao': 'completed',
   'Đã huỷ': 'cancelled',
+}
+
+const PAYMENT_STATUS_LABELS = {
+  pending: 'Chờ thu hộ',
+  succeeded: 'Đã thanh toán',
+  failed: 'Thanh toán lỗi',
+  cancelled: 'Đã hủy',
+  refunded: 'Đã hoàn tiền',
 }
 
 const ORDER_FILTERS = [
   { key: 'all', label: 'Tất cả' },
   { key: 'pending', label: 'Chờ xác nhận' },
+  { key: 'confirmed', label: 'Đã xác nhận' },
   { key: 'shipping', label: 'Đang giao' },
-  { key: 'delivered', label: 'Đã giao' },
+  { key: 'completed', label: 'Hoàn thành' },
   { key: 'cancelled', label: 'Đã huỷ' },
 ]
+
+function getNameInitials(name) {
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'KH'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[parts.length - 2][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
+
+function mapAdminOrder(order) {
+  const firstItem = order.items?.[0]
+  const totalQty = (order.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0)
+  const paymentMethod = order.payment?.method === 'stripe' ? 'Stripe' : 'COD'
+  const paymentStatus = PAYMENT_STATUS_LABELS[order.payment?.status] || 'Chờ thu hộ'
+  const statusKey = order.status || 'pending'
+
+  return {
+    id: order.id,
+    code: order.code || `GM-${String(order.id).padStart(4, '0')}`,
+    createdAt: formatDateTimeVN(order.placed_at) || '—',
+    customer: order.recipient_name || order.user?.name || 'Khách hàng',
+    initials: getNameInitials(order.recipient_name || order.user?.name),
+    email: order.recipient_email || order.user?.email || '',
+    phone: order.recipient_phone || '',
+    address: order.shipping_address || '',
+    product: order.primary_product_summary || firstItem?.product_name || '—',
+    spec: firstItem
+      ? `${firstItem.variant_summary || 'Tiêu chuẩn'} · SL: ${totalQty}`
+      : `SL: ${totalQty}`,
+    image: order.primary_image || firstItem?.product_image || '/images/Categories/racket.jpeg',
+    productPrice: formatPrice(order.subtotal ?? 0),
+    stringingFee: order.discount_amount > 0 ? `-${formatPrice(order.discount_amount)}` : '0₫',
+    shippingFee: formatPrice(order.shipping_fee ?? 0),
+    total: formatPrice(order.total_amount ?? 0),
+    channel: paymentMethod,
+    paymentStatus,
+    status: statusKey,
+    statusLabel: STATUS_KEY_TO_LABEL[statusKey] || 'Chờ xác nhận',
+    carrier: order.carrier || 'Giao Hàng Nhanh (GHN)',
+    trackingCode: order.tracking_code || 'Chưa cập nhật',
+    estimatedDate: formatDateOnlyVN(order.estimated_delivery_date) || 'Chưa cập nhật',
+    note: order.admin_note || order.customer_note || '',
+  }
+}
 
 function parseOrderSubPath(adminSubPath) {
   if (!adminSubPath) return null
@@ -197,13 +115,35 @@ export default function OrderManagePage({
   registerBackFromSubView,
   onViewCustomerProfile,
 }) {
-  const [orders, setOrders] = useState(INITIAL_ORDERS)
+  const [orders, setOrders] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
   const [orderStatusFilter, setOrderStatusFilter] = useState('all')
   const [orderSearchQuery, setOrderSearchQuery] = useState('')
   const [toastMessage, setToastMessage] = useState('')
 
   const [detailDrafts, setDetailDrafts] = useState({})
   const [editForm, setEditForm] = useState(null)
+
+  useEffect(() => {
+    let isMounted = true
+    getAdminOrdersApi()
+      .then(({ items }) => {
+        if (!isMounted) return
+        setOrders(items.map(mapAdminOrder))
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setOrders([])
+      })
+      .finally(() => {
+        if (!isMounted) return
+        setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   const parsedSubView = parseOrderSubPath(adminSubPath)
   const activeOrder = parsedSubView
@@ -272,11 +212,11 @@ export default function OrderManagePage({
     const draftNote = draft.note ?? activeOrder.note
 
     const timelineStep =
-      activeOrder.status === 'delivered'
+      activeOrder.status === 'completed'
         ? 4
         : activeOrder.status === 'shipping'
           ? 3
-          : activeOrder.status === 'pending'
+          : activeOrder.status === 'confirmed'
             ? 2
             : 1
 
@@ -475,8 +415,9 @@ export default function OrderManagePage({
                   className="order-field-control"
                 >
                   <option value="Chờ xác nhận">Chờ xác nhận</option>
+                  <option value="Đã xác nhận">Đã xác nhận</option>
                   <option value="Đang giao">Đang giao</option>
-                  <option value="Đã giao">Đã giao</option>
+                  <option value="Hoàn thành">Hoàn thành</option>
                   <option value="Đã huỷ">Đã huỷ</option>
                 </select>
               </label>
@@ -897,8 +838,9 @@ export default function OrderManagePage({
                   className="order-field-control"
                 >
                   <option value="Chờ xác nhận">Chờ xác nhận</option>
+                  <option value="Đã xác nhận">Đã xác nhận</option>
                   <option value="Đang giao">Đang giao</option>
-                  <option value="Đã giao">Đã giao</option>
+                  <option value="Hoàn thành">Hoàn thành</option>
                   <option value="Đã huỷ">Đã huỷ</option>
                 </select>
               </label>
@@ -1099,18 +1041,22 @@ export default function OrderManagePage({
     )
   }
 
+  const pendingCount = orders.filter((o) => o.status === 'pending').length
+  const shippingCount = orders.filter((o) => o.status === 'shipping').length
+  const completedCount = orders.filter((o) => o.status === 'completed').length
+
   return (
     <div className="order-manage-page">
       <section aria-label="Thống kê đơn hàng" className="order-kpi-grid">
             <article className="order-kpi-card">
               <div className="order-kpi-top">
-                <span className="order-kpi-label">Tổng đơn tháng 12</span>
+                <span className="order-kpi-label">Tổng đơn hàng</span>
                 <span className="material-symbols-outlined order-kpi-icon is-primary" aria-hidden="true">
                   receipt_long
                 </span>
               </div>
-              <p className="order-kpi-value">184</p>
-              <span className="order-kpi-note is-primary">+14% so với tháng trước</span>
+              <p className="order-kpi-value">{orders.length}</p>
+              <span className="order-kpi-note is-primary">Tổng hợp từ hệ thống</span>
             </article>
 
             <article className="order-kpi-card">
@@ -1120,8 +1066,8 @@ export default function OrderManagePage({
                   hourglass_top
                 </span>
               </div>
-              <p className="order-kpi-value">12</p>
-              <span className="order-kpi-note">Cần duyệt trong 2 giờ</span>
+              <p className="order-kpi-value">{pendingCount}</p>
+              <span className="order-kpi-note">Cần xác nhận xử lý</span>
             </article>
 
             <article className="order-kpi-card">
@@ -1131,7 +1077,7 @@ export default function OrderManagePage({
                   local_shipping
                 </span>
               </div>
-              <p className="order-kpi-value is-primary">28</p>
+              <p className="order-kpi-value is-primary">{shippingCount}</p>
               <span className="order-kpi-note">GHN &amp; Giao hàng nội thành</span>
             </article>
 
@@ -1142,8 +1088,8 @@ export default function OrderManagePage({
                   check_circle
                 </span>
               </div>
-              <p className="order-kpi-value">144</p>
-              <span className="order-kpi-note is-primary">Tỷ lệ giao thành công 98.4%</span>
+              <p className="order-kpi-value">{completedCount}</p>
+              <span className="order-kpi-note is-primary">Đơn giao thành công</span>
             </article>
           </section>
 
@@ -1201,7 +1147,13 @@ export default function OrderManagePage({
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredOrders.length === 0 ? (
+                  {isLoading ? (
+                    <tr>
+                      <td colSpan={7} className="order-empty-cell">
+                        Đang tải danh sách đơn hàng...
+                      </td>
+                    </tr>
+                  ) : filteredOrders.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="order-empty-cell">
                         Không tìm thấy đơn hàng phù hợp với bộ lọc hiện tại.
@@ -1235,7 +1187,11 @@ export default function OrderManagePage({
                           </span>
                         </td>
                         <td data-label="Trạng thái">
-                          <span className={`order-status-pill is-${order.status}`}>
+                          <span
+                            className={`order-status-pill is-${
+                              order.status === 'completed' ? 'delivered' : order.status
+                            }`}
+                          >
                             {order.statusLabel}
                           </span>
                         </td>

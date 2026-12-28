@@ -1,7 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
+import {
+  getCategoriesApi,
+  getProductsApi,
+  mapProductFromApi,
+} from '../../../api/catalogApi'
 import bannerImg from '../../../assets/images/banner.jpg'
 import ProductCard from '../../../components/customer/ProductCard/ProductCard'
-import { categories, products, reviews } from '../../../data/products'
+import { reviews } from '../../../data/products'
 import './HomePage.css'
 
 const PRODUCT_TABS = [
@@ -18,20 +23,68 @@ function HomePage({
   onNavigate,
 }) {
   const [activeTab, setActiveTab] = useState('bestseller')
+  const [categories, setCategories] = useState([])
+  const [productsState, setProductsState] = useState({
+    key: '',
+    items: [],
+    error: '',
+  })
 
-  const filteredProducts = useMemo(() => {
-    const keyword = searchQuery.trim().toLowerCase()
+  useEffect(() => {
+    let isMounted = true
+    getCategoriesApi()
+      .then((list) => {
+        if (!isMounted) return
+        setCategories(list.slice(0, 4))
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setCategories([])
+      })
 
-    return products.filter((product) => {
-      const matchesTab = product.tags.includes(activeTab)
-      const matchesKeyword =
-        !keyword ||
-        product.name.toLowerCase().includes(keyword) ||
-        product.brand.toLowerCase().includes(keyword)
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
-      return matchesTab && matchesKeyword
-    })
-  }, [activeTab, searchQuery])
+  const trimmedSearch = searchQuery.trim()
+  const requestKey = `${activeTab}::${trimmedSearch}`
+  const isLoadingProducts = productsState.key !== requestKey
+
+  useEffect(() => {
+    let isMounted = true
+    const params = {
+      tab: activeTab,
+      limit: 4,
+    }
+    if (trimmedSearch) {
+      params.search = trimmedSearch
+    }
+
+    getProductsApi(params)
+      .then(({ items }) => {
+        if (!isMounted) return
+        setProductsState({
+          key: requestKey,
+          items: items.map(mapProductFromApi),
+          error: '',
+        })
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setProductsState({
+          key: requestKey,
+          items: [],
+          error: 'Không thể tải danh sách sản phẩm. Vui lòng thử lại.',
+        })
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [activeTab, trimmedSearch, requestKey])
+
+  const filteredProducts = productsState.items
 
   return (
     <>
@@ -90,16 +143,20 @@ function HomePage({
             {categories.map((category) => (
               <a
                 key={category.id}
-                href="#/categories"
+                href={`#/products?category=${category.slug}`}
                 className="category-card"
                 onClick={(event) => {
                   if (!onNavigate) return
                   event.preventDefault()
-                  onNavigate('categories')
+                  onNavigate('products', null, category.slug)
                 }}
               >
                 <div className="category-card__media">
-                  <img src={category.image} alt={category.alt} className="category-card__img" />
+                  <img
+                    src={category.image_url || '/images/Categories/racket.jpeg'}
+                    alt={category.name}
+                    className="category-card__img"
+                  />
                 </div>
                 <div className="category-card__body">
                   <h3 className="category-card__title">{category.name}</h3>
@@ -141,7 +198,15 @@ function HomePage({
             </div>
           </div>
 
-          {filteredProducts.length > 0 ? (
+          {isLoadingProducts ? (
+            <div className="empty-state">
+              <p>Đang tải danh sách sản phẩm...</p>
+            </div>
+          ) : productsState.error ? (
+            <div className="empty-state">
+              <p>{productsState.error}</p>
+            </div>
+          ) : filteredProducts.length > 0 ? (
             <div className="card-grid card-grid--4">
               {filteredProducts.map((product) => (
                 <ProductCard
@@ -154,16 +219,22 @@ function HomePage({
             </div>
           ) : (
             <div className="empty-state">
-              <p>Không tìm thấy sản phẩm phù hợp với từ khóa “{searchQuery}”.</p>
-              <button type="button" className="empty-state__btn" onClick={onClearSearch}>
-                Xóa bộ lọc tìm kiếm
-              </button>
+              <p>
+                {trimmedSearch
+                  ? `Không tìm thấy sản phẩm phù hợp với từ khóa “${searchQuery}”.`
+                  : 'Hiện chưa có sản phẩm trong mục này.'}
+              </p>
+              {trimmedSearch && (
+                <button type="button" className="empty-state__btn" onClick={onClearSearch}>
+                  Xóa bộ lọc tìm kiếm
+                </button>
+              )}
             </div>
           )}
         </div>
       </section>
 
-      {/* Đánh giá khách hàng */}
+      {/* Đánh giá khách hàng (giữ mock vì chưa có bảng reviews) */}
       <section id="reviews" className="home-section">
         <div className="container">
           <div className="section-header section-header--simple">

@@ -1,143 +1,137 @@
+import { useEffect, useState } from 'react'
+import { getAdminDashboardApi } from '../../../api/adminApi'
+import { formatPrice } from '../../../data/products'
 import './DashboardPage.css'
 
-const KPI_CARDS = [
-  {
-    id: 'products',
-    label: 'Tổng số sản phẩm',
-    value: '248',
-    trend: '+12 sản phẩm mới tháng này',
-    icon: 'inventory_2',
-    highlightValue: false,
-  },
-  {
-    id: 'users',
-    label: 'Tổng số người dùng',
-    value: '1.842',
-    trend: '+18% so với tháng trước',
-    icon: 'group',
-    highlightValue: false,
-  },
-  {
-    id: 'orders',
-    label: 'Tổng số đơn hàng',
-    value: '634',
-    trend: '24 đơn đang chờ xử lý',
-    icon: 'shopping_cart',
-    highlightValue: false,
-  },
-  {
-    id: 'revenue',
-    label: 'Doanh thu tháng 12',
-    value: '482.5M₫',
-    trend: '+24.6% vượt mục tiêu',
-    icon: 'payments',
-    highlightValue: true,
-  },
-]
+const ORDER_STATUS_META = {
+  pending: { label: 'Chờ xác nhận', variant: 'neutral' },
+  confirmed: { label: 'Đã xác nhận', variant: 'neutral' },
+  shipping: { label: 'Đang giao hàng', variant: 'neutral' },
+  completed: { label: 'Hoàn tất', variant: 'success' },
+  cancelled: { label: 'Đã hủy', variant: 'neutral' },
+}
 
-const MONTHLY_REVENUE = [
-  { month: 'T1', percent: 42, revenue: '210M₫' },
-  { month: 'T2', percent: 38, revenue: '190M₫' },
-  { month: 'T3', percent: 54, revenue: '270M₫' },
-  { month: 'T4', percent: 60, revenue: '300M₫' },
-  { month: 'T5', percent: 52, revenue: '260M₫' },
-  { month: 'T6', percent: 68, revenue: '340M₫' },
-  { month: 'T7', percent: 74, revenue: '370M₫' },
-  { month: 'T8', percent: 70, revenue: '350M₫' },
-  { month: 'T9', percent: 82, revenue: '410M₫' },
-  { month: 'T10', percent: 78, revenue: '390M₫' },
-  { month: 'T11', percent: 88, revenue: '440M₫' },
-  { month: 'T12', percent: 96, revenue: '482.5M₫', isCurrent: true },
-]
-
-const BEST_SELLING_PRODUCTS = [
-  {
-    id: 1,
-    name: 'Yonex Astrox 77 Pro',
-    soldLabel: 'Đã bán 142 cây',
-    revenue: '495M₫',
-    image: '/images/Products/racket.jpeg',
-    alt: 'Yonex Astrox 77 Pro',
-  },
-  {
-    id: 2,
-    name: 'Giày Comfort Z3 Wide',
-    soldLabel: 'Đã bán 98 đôi',
-    revenue: '263M₫',
-    image: '/images/Products/shoes.jpeg',
-    alt: 'Giày Comfort Z3 Wide',
-  },
-  {
-    id: 3,
-    name: 'Nanoflare 800 Pro',
-    soldLabel: 'Đã bán 64 cây',
-    revenue: '265M₫',
-    image: '/images/Products/racket1.jpeg',
-    alt: 'Nanoflare 800 Pro',
-  },
-  {
-    id: 4,
-    name: 'Ống cầu Yonex AS-30',
-    soldLabel: 'Đã bán 310 ống',
-    revenue: '99M₫',
-    image: '/images/Products/caulong.jpeg',
-    alt: 'Ống cầu Yonex AS-30',
-  },
-]
-
-const RECENT_ORDERS = [
-  {
-    code: '#GC-2026-089',
-    customer: 'Nguyễn Minh Tuấn',
-    product: 'Yonex Astrox 77 Pro + 2 món',
-    payment: 'Stripe',
-    total: '6.500.000₫',
-    status: 'Đã thanh toán',
-    statusVariant: 'success',
-  },
-  {
-    code: '#GC-2026-088',
-    customer: 'Trần Thảo Vy',
-    product: 'Giày Yonex Comfort Z3 Wide',
-    payment: 'COD',
-    total: '2.690.000₫',
-    status: 'Đang giao hàng',
-    statusVariant: 'neutral',
-  },
-  {
-    code: '#GC-2026-087',
-    customer: 'Lê Hoàng Nam',
-    product: 'Bao vợt Victor Pro 6 ngăn',
-    payment: 'Stripe',
-    total: '1.290.000₫',
-    status: 'Hoàn tất',
-    statusVariant: 'success',
-  },
-]
+function formatCompactMoney(amount) {
+  const num = Number(amount || 0)
+  if (num >= 1000000) {
+    return `${(num / 1000000).toFixed(1).replace(/\.0$/, '')}M₫`
+  }
+  return formatPrice(num)
+}
 
 function DashboardPage({ searchQuery = '', onViewAllOrders }) {
+  const [dashboard, setDashboard] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [errorMessage, setErrorMessage] = useState('')
+
+  useEffect(() => {
+    let isMounted = true
+    getAdminDashboardApi()
+      .then((data) => {
+        if (!isMounted) return
+        setDashboard(data)
+        setErrorMessage('')
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setDashboard(null)
+        setErrorMessage('Không thể tải dữ liệu thống kê tổng quan.')
+      })
+      .finally(() => {
+        if (!isMounted) return
+        setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  if (isLoading) {
+    return (
+      <div className="admin-dashboard">
+        <section className="dashboard-card">
+          <p className="dashboard-empty">Đang tải dữ liệu thống kê từ máy chủ...</p>
+        </section>
+      </div>
+    )
+  }
+
+  if (errorMessage || !dashboard) {
+    return (
+      <div className="admin-dashboard">
+        <section className="dashboard-card">
+          <p className="dashboard-empty">{errorMessage || 'Không có dữ liệu thống kê.'}</p>
+        </section>
+      </div>
+    )
+  }
+
+  const kpi = dashboard.kpi || {}
+  const kpiCards = [
+    {
+      id: 'products',
+      label: 'Tổng số sản phẩm',
+      value: (kpi.total_products ?? 0).toLocaleString('vi-VN'),
+      trend: `${kpi.active_products ?? 0} sản phẩm đang mở bán`,
+      icon: 'inventory_2',
+      highlightValue: false,
+    },
+    {
+      id: 'users',
+      label: 'Tổng số khách hàng',
+      value: (kpi.total_customers ?? 0).toLocaleString('vi-VN'),
+      trend:
+        (kpi.locked_customers ?? 0) > 0
+          ? `${kpi.locked_customers} tài khoản tạm khóa`
+          : 'Tất cả đang hoạt động',
+      icon: 'group',
+      highlightValue: false,
+    },
+    {
+      id: 'orders',
+      label: 'Tổng số đơn hàng',
+      value: (kpi.total_orders ?? 0).toLocaleString('vi-VN'),
+      trend: `${kpi.pending_orders ?? 0} đơn đang chờ xử lý`,
+      icon: 'shopping_cart',
+      highlightValue: false,
+    },
+    {
+      id: 'revenue',
+      label: `Doanh thu năm ${dashboard.year}`,
+      value: formatCompactMoney(kpi.total_revenue),
+      trend: `Tháng ${dashboard.current_month}: ${formatCompactMoney(kpi.current_month_revenue)}`,
+      icon: 'payments',
+      highlightValue: true,
+    },
+  ]
+
+  const monthlyRevenue = dashboard.monthly_revenue || []
+  const bestSellingProducts = dashboard.best_selling_products || []
+  const recentOrders = dashboard.recent_orders || []
+
   const normalizedQuery = searchQuery.trim().toLowerCase()
 
   const filteredProducts = normalizedQuery
-    ? BEST_SELLING_PRODUCTS.filter((item) =>
+    ? bestSellingProducts.filter((item) =>
         item.name.toLowerCase().includes(normalizedQuery),
       )
-    : BEST_SELLING_PRODUCTS
+    : bestSellingProducts
 
   const filteredOrders = normalizedQuery
-    ? RECENT_ORDERS.filter(
+    ? recentOrders.filter(
         (order) =>
-          order.code.toLowerCase().includes(normalizedQuery) ||
-          order.customer.toLowerCase().includes(normalizedQuery) ||
-          order.product.toLowerCase().includes(normalizedQuery),
+          (order.code || '').toLowerCase().includes(normalizedQuery) ||
+          (order.customer_name || '').toLowerCase().includes(normalizedQuery) ||
+          (order.product_summary || '').toLowerCase().includes(normalizedQuery),
       )
-    : RECENT_ORDERS
+    : recentOrders
 
   return (
     <div className="admin-dashboard">
       {/* 4 KPI Cards */}
       <section aria-label="Chỉ số tổng quan" className="kpi-grid">
-        {KPI_CARDS.map((card) => (
+        {kpiCards.map((card) => (
           <article key={card.id} className="kpi-card">
             <div className="kpi-card__head">
               <span className="kpi-card__label">{card.label}</span>
@@ -162,37 +156,39 @@ function DashboardPage({ searchQuery = '', onViewAllOrders }) {
         <div className="dashboard-card revenue-chart-card">
           <div className="revenue-chart-card__head">
             <div>
-              <h2 className="dashboard-card__title">Biểu đồ doanh thu theo tháng (2026)</h2>
+              <h2 className="dashboard-card__title">
+                Biểu đồ doanh thu theo tháng ({dashboard.year})
+              </h2>
               <p className="dashboard-card__subtitle">
-                Đơn vị: Triệu VNĐ · Thanh toán Stripe &amp; COD
+                Đơn vị: VNĐ · Thanh toán Stripe &amp; COD (không tính đơn hủy)
               </p>
             </div>
-            <span className="year-pill">Năm 2026</span>
+            <span className="year-pill">Năm {dashboard.year}</span>
           </div>
 
           <div
             className="revenue-bars"
             role="img"
-            aria-label="Biểu đồ cột doanh thu 12 tháng năm 2026, cao nhất là tháng 12 với 482.5 triệu đồng"
+            aria-label={`Biểu đồ cột doanh thu 12 tháng năm ${dashboard.year}`}
           >
-            {MONTHLY_REVENUE.map((item) => (
+            {monthlyRevenue.map((item) => (
               <div
                 key={item.month}
                 className="revenue-bar-col"
-                title={`${item.month}/2026: ${item.revenue}`}
+                title={`${item.label}/${dashboard.year}: ${formatPrice(item.revenue)}`}
               >
                 <div
                   className={`revenue-bar-col__bar ${
-                    item.isCurrent ? 'revenue-bar-col__bar--active' : ''
+                    item.is_current ? 'revenue-bar-col__bar--active' : ''
                   }`}
-                  style={{ height: `${item.percent}%` }}
+                  style={{ height: `${Math.max(item.percent, item.revenue > 0 ? 8 : 2)}%` }}
                 />
                 <span
                   className={`revenue-bar-col__label ${
-                    item.isCurrent ? 'revenue-bar-col__label--active' : ''
+                    item.is_current ? 'revenue-bar-col__label--active' : ''
                   }`}
                 >
-                  {item.month}
+                  {item.label}
                 </span>
               </div>
             ))}
@@ -208,17 +204,19 @@ function DashboardPage({ searchQuery = '', onViewAllOrders }) {
                 <div key={product.id} className="bestseller-item">
                   <div className="bestseller-item__left">
                     <img
-                      src={product.image}
-                      alt={product.alt}
+                      src={product.image_url || '/images/Products/racket.jpeg'}
+                      alt={product.name}
                       className="bestseller-item__thumb"
                     />
                     <div className="bestseller-item__meta">
                       <p className="bestseller-item__name">{product.name}</p>
-                      <p className="bestseller-item__sold">{product.soldLabel}</p>
+                      <p className="bestseller-item__sold">
+                        Đã bán {product.sold_count} sản phẩm
+                      </p>
                     </div>
                   </div>
                   <span className="bestseller-item__revenue tabular-nums">
-                    {product.revenue}
+                    {formatCompactMoney(product.revenue)}
                   </span>
                 </div>
               ))}
@@ -267,24 +265,32 @@ function DashboardPage({ searchQuery = '', onViewAllOrders }) {
                 </tr>
               </thead>
               <tbody>
-                {filteredOrders.map((order) => (
-                  <tr key={order.code}>
-                    <th scope="row" className="admin-table__code">
-                      {order.code}
-                    </th>
-                    <td>{order.customer}</td>
-                    <td className="admin-table__muted">{order.product}</td>
-                    <td className="admin-table__mono">{order.payment}</td>
-                    <td className="admin-table__total tabular-nums">{order.total}</td>
-                    <td>
-                      <span
-                        className={`order-status-pill order-status-pill--${order.statusVariant}`}
-                      >
-                        {order.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {filteredOrders.map((order) => {
+                  const statusMeta =
+                    ORDER_STATUS_META[order.status] || ORDER_STATUS_META.pending
+                  return (
+                    <tr key={order.code}>
+                      <th scope="row" className="admin-table__code">
+                        #{order.code}
+                      </th>
+                      <td>{order.customer_name}</td>
+                      <td className="admin-table__muted">{order.product_summary}</td>
+                      <td className="admin-table__mono">
+                        {order.payment_method === 'stripe' ? 'Stripe' : 'COD'}
+                      </td>
+                      <td className="admin-table__total tabular-nums">
+                        {formatPrice(order.total_amount)}
+                      </td>
+                      <td>
+                        <span
+                          className={`order-status-pill order-status-pill--${statusMeta.variant}`}
+                        >
+                          {statusMeta.label}
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

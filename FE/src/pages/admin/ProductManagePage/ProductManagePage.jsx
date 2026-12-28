@@ -1,107 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
+import { getAdminProductsApi } from '../../../api/adminApi'
 import { formatPrice } from '../../../data/products'
 import './ProductManagePage.css'
 
-const INITIAL_PRODUCTS = [
-  {
-    id: 1,
-    name: 'Yonex Astrox 88D Pro',
-    sku: 'GC-VOT-001',
-    category: 'Vợt cầu lông',
-    colors: ['#0B5132', '#171D18'],
-    sizeLabel: '3U / 4U',
-    warranty: '6 tháng',
-    price: 3890000,
-    stock: 24,
-    image: '/images/Products/racket.jpeg',
-    imageName: 'racket.jpeg',
-    alt: 'Yonex Astrox 88D Pro',
-    description:
-      'Vợt tấn công chuyên nghiệp dành cho đánh đôi cầu sau, thân cứng trung bình, khung Aero+Box Frame trợ lực mạnh mẽ.',
-  },
-  {
-    id: 2,
-    name: 'Yonex Nanoflare 1000Z',
-    sku: 'GC-VOT-002',
-    category: 'Vợt cầu lông',
-    colors: ['#D97706', '#171D18'],
-    sizeLabel: '4U',
-    warranty: '6 tháng',
-    price: 4190000,
-    stock: 7,
-    image: '/images/Products/racket1.jpeg',
-    imageName: 'racket1.jpeg',
-    alt: 'Yonex Nanoflare 1000Z',
-    description:
-      'Vợt tốc độ cao đầu nhẹ, khung AERO Frame giúp vung vợt nhanh và phản tạt linh hoạt trên lưới.',
-  },
-  {
-    id: 3,
-    name: 'Giày Yonex Power Cushion 65Z3',
-    sku: 'GC-GIA-014',
-    category: 'Giày cầu lông',
-    colors: ['#FFFFFF', '#168447'],
-    sizeLabel: '39-43',
-    warranty: '_',
-    price: 2650000,
-    stock: 18,
-    image: '/images/Products/shoes.jpeg',
-    imageName: 'shoes.jpeg',
-    alt: 'Giày Yonex Power Cushion 65Z3',
-    description:
-      'Giày cầu lông bám sân thảm vượt trội với đệm Power Cushion+ hấp thụ chấn động tối ưu.',
-  },
-  {
-    id: 4,
-    name: 'Áo thi đấu Goodminton Pro',
-    sku: 'GC-AO-021',
-    category: 'Trang phục',
-    colors: ['#168447', '#FFFFFF'],
-    sizeLabel: 'M / L / XL',
-    warranty: '_',
-    price: 490000,
-    stock: 45,
-    image: '/images/Products/shirt.jpeg',
-    imageName: 'shirt.jpeg',
-    alt: 'Áo thi đấu Goodminton Pro',
-    description:
-      'Áo thi đấu chất liệu Dry-Fit siêu thoáng khí, thấm hút mồ hôi nhanh và co giãn 4 chiều.',
-  },
-  {
-    id: 5,
-    name: 'Túi vợt Pro 9 Ngăn',
-    sku: 'GC-PK-008',
-    category: 'Phụ kiện',
-    colors: ['#171D18', '#0B5132'],
-    sizeLabel: '9 Ngăn',
-    warranty: '_',
-    price: 1450000,
-    stock: 0,
-    image: '/images/Products/backpack.jpeg',
-    imageName: 'backpack.jpeg',
-    alt: 'Túi vợt Pro 9 Ngăn',
-    description:
-      'Bao vợt đa năng 9 ngăn có ngăn cách nhiệt bảo vệ khung vợt và ngăn đựng giày riêng biệt.',
-  },
-  {
-    id: 6,
-    name: 'Ống cầu lông Thành Công 77',
-    sku: 'GC-PK-019',
-    category: 'Phụ kiện',
-    colors: ['#FFFFFF'],
-    sizeLabel: '12 Quả',
-    warranty: '_',
-    price: 265000,
-    stock: 6,
-    image: '/images/Products/caulong.jpeg',
-    imageName: 'caulong.jpeg',
-    alt: 'Ống cầu lông Thành Công 77',
-    description:
-      'Ống cầu lông vũ tự nhiên 12 quả bay ổn định, đạt chuẩn luyện tập và thi đấu phong trào.',
-  },
+const DEFAULT_CATEGORY_OPTIONS = [
+  'Vợt cầu lông',
+  'Giày cầu lông',
+  'Thời trang',
+  'Túi & Balo',
+  'Phụ kiện',
 ]
 
-const CATEGORY_OPTIONS = ['Vợt cầu lông', 'Giày cầu lông', 'Trang phục', 'Phụ kiện']
+function mapAdminProduct(item) {
+  return {
+    id: item.id,
+    name: item.name,
+    sku: item.sku || `PRD-${String(item.id).padStart(3, '0')}`,
+    category: item.category?.name || 'Phụ kiện',
+    colors: (item.colors || []).map((c) => c.hex_code).filter(Boolean),
+    sizeLabel: item.size_label || 'Tiêu chuẩn',
+    warranty: item.warranty_months ? `${item.warranty_months} tháng` : '_',
+    price: Number(item.sale_price ?? item.price ?? 0),
+    stock: Number(item.total_stock ?? 0),
+    image: item.primary_image || '/images/Products/racket.jpeg',
+    imageName: item.primary_image_name || 'product.jpeg',
+    alt: item.name,
+    description: item.description || '',
+  }
+}
 
 const WARRANTY_OPTIONS = [
   { label: '6 tháng', value: '6 tháng' },
@@ -163,7 +89,9 @@ function ProductManagePage({
   registerBackFromSubView,
   onViewStorefrontProduct,
 }) {
-  const [products, setProducts] = useState(INITIAL_PRODUCTS)
+  const [products, setProducts] = useState([])
+  const [categoryOptions, setCategoryOptions] = useState(DEFAULT_CATEGORY_OPTIONS)
+  const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [stockFilter, setStockFilter] = useState('all')
@@ -171,6 +99,30 @@ function ProductManagePage({
   const [formState, setFormState] = useState(null)
   const [toastMessage, setToastMessage] = useState('')
   const toastTimerRef = useRef(null)
+
+  useEffect(() => {
+    let isMounted = true
+    getAdminProductsApi()
+      .then(({ items, categories }) => {
+        if (!isMounted) return
+        setProducts(items.map(mapAdminProduct))
+        if (categories && categories.length > 0) {
+          setCategoryOptions(categories.map((cat) => cat.name))
+        }
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setProducts([])
+      })
+      .finally(() => {
+        if (!isMounted) return
+        setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   const showToast = (msg) => {
     setToastMessage(msg)
@@ -529,7 +481,7 @@ function ProductManagePage({
                   }
                   className="prod-field__select"
                 >
-                  {CATEGORY_OPTIONS.map((cat) => (
+                  {categoryOptions.map((cat) => (
                     <option key={cat} value={cat}>
                       {cat}
                     </option>
@@ -723,17 +675,19 @@ function ProductManagePage({
     return matchesSearch && matchesCategory && matchesStock
   })
 
-  const totalCount = 42 + products.length
-  const inStockCount = products.filter((item) => item.stock > 0).length + 37
-  const lowStockCount = products.filter((item) => item.stock > 0 && item.stock < 10).length + 3
+  const totalCount = products.length
+  const inStockCount = products.filter((item) => item.stock > 0).length
+  const lowStockCount = products.filter((item) => item.stock > 0 && item.stock < 10).length
   const outOfStockCount = products.filter((item) => item.stock <= 0).length
+  const inStockPercent =
+    totalCount > 0 ? Math.round((inStockCount / totalCount) * 100) : 0
 
   const kpiStats = [
     {
       id: 'total',
       label: 'Tổng sản phẩm',
       value: totalCount,
-      hint: '+4 mẫu tháng này',
+      hint: 'Dữ liệu thực từ kho',
       hintVariant: 'primary',
       icon: 'inventory_2',
       iconTone: 'primary',
@@ -743,7 +697,7 @@ function ProductManagePage({
       id: 'selling',
       label: 'Đang mở bán',
       value: inStockCount,
-      hint: '87,5% danh mục',
+      hint: `${inStockPercent}% danh mục`,
       hintVariant: 'muted',
       icon: 'check_circle',
       iconTone: 'neutral',
@@ -825,7 +779,7 @@ function ProductManagePage({
           className="prod-filter-bar__select"
         >
           <option value="all">Tất cả danh mục</option>
-          {CATEGORY_OPTIONS.map((cat) => (
+          {categoryOptions.map((cat) => (
             <option key={cat} value={cat}>
               {cat}
             </option>
@@ -879,7 +833,13 @@ function ProductManagePage({
               </tr>
             </thead>
             <tbody>
-              {filteredProducts.length > 0 ? (
+              {isLoading ? (
+                <tr>
+                  <td colSpan={7} className="prod-table__empty">
+                    Đang tải danh sách sản phẩm...
+                  </td>
+                </tr>
+              ) : filteredProducts.length > 0 ? (
                 filteredProducts.map((product) => {
                   const status = getStockStatus(product.stock)
                   return (

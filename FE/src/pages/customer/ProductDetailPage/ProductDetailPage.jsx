@@ -1,30 +1,126 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { getProductDetailApi, mapProductFromApi } from '../../../api/catalogApi'
 import ProductCard from '../../../components/customer/ProductCard/ProductCard'
-import {
-  formatPrice,
-  getProductById,
-  getRelatedProducts,
-} from '../../../data/products'
+import { formatPrice } from '../../../data/products'
 import './ProductDetailPage.css'
 
-function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail }) {
-  const product = getProductById(productId)
-  const relatedProducts = getRelatedProducts(product.id, 4)
+const MOCK_DETAIL_REVIEWS = [
+  {
+    id: 1,
+    author: 'Minh Tuấn',
+    rating: '5.0',
+    comment:
+      'Bản 4U cầm rất vừa tay, đập cầu đầm và thoát cầu. Shop căng sẵn 11kg chuẩn lực, nhận vợt đánh được ngay.',
+  },
+  {
+    id: 2,
+    author: 'Hoàng Nam',
+    rating: '5.0',
+    comment:
+      'Sản phẩm chính hãng đầy đủ tem mác, đóng gói cẩn thận. Đánh đôi cầu sau rất ổn định.',
+  },
+  {
+    id: 3,
+    author: 'Thu Hà',
+    rating: '4.8',
+    comment:
+      'Nhân viên tư vấn nhiệt tình, giao hàng nội thành Đà Nẵng trong ngày rất nhanh.',
+  },
+]
 
+function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail }) {
+  const [product, setProduct] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [errorMessage, setErrorMessage] = useState('')
   const [selectedImageIndex, setSelectedImageIndex] = useState(0)
-  const [selectedOptions, setSelectedOptions] = useState(() => {
-    const initial = {}
-    product.optionGroups.forEach((group) => {
-      initial[group.id] = group.options[0]
-    })
-    return initial
-  })
+  const [selectedOptions, setSelectedOptions] = useState({})
   const [quantity, setQuantity] = useState(1)
   const [activeTab, setActiveTab] = useState('specs')
   const [showAddedFeedback, setShowAddedFeedback] = useState(false)
 
+  useEffect(() => {
+    let isMounted = true
+    getProductDetailApi(productId)
+      .then((raw) => {
+        if (!isMounted) return
+        const mapped = mapProductFromApi(raw)
+        setProduct(mapped)
+        const initialOptions = {}
+        ;(mapped?.optionGroups || []).forEach((group) => {
+          initialOptions[group.id] = group.options[0]
+        })
+        setSelectedOptions(initialOptions)
+        setSelectedImageIndex(0)
+        setQuantity(1)
+        setShowAddedFeedback(false)
+        setErrorMessage('')
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setProduct(null)
+        setErrorMessage('Không tìm thấy sản phẩm hoặc không thể kết nối máy chủ.')
+      })
+      .finally(() => {
+        if (!isMounted) return
+        setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [productId])
+
+  const matchedVariant = useMemo(() => {
+    if (!product?.variants?.length) return null
+    return (
+      product.variants.find((variant) => {
+        const colorOk =
+          !selectedOptions.color || variant.color?.name === selectedOptions.color
+        const sizeGroupKey = variant.size?.group
+        const sizeOk =
+          !sizeGroupKey ||
+          !selectedOptions[sizeGroupKey] ||
+          variant.size?.value === selectedOptions[sizeGroupKey]
+        return colorOk && sizeOk
+      }) || product.variants[0]
+    )
+  }, [product, selectedOptions])
+
+  if (isLoading) {
+    return (
+      <section className="detail-hero">
+        <div className="container" style={{ padding: '48px 0', textAlign: 'center' }}>
+          <p>Đang tải thông tin sản phẩm...</p>
+        </div>
+      </section>
+    )
+  }
+
+  if (!product || errorMessage) {
+    return (
+      <section className="detail-hero">
+        <div className="container" style={{ padding: '48px 0', textAlign: 'center' }}>
+          <h1 className="detail-title">{errorMessage || 'Không tìm thấy sản phẩm'}</h1>
+          <a
+            href="#/products"
+            className="detail-btn detail-btn--primary"
+            style={{ display: 'inline-flex', marginTop: '16px' }}
+            onClick={(event) => {
+              event.preventDefault()
+              onNavigate?.('products', null, 'all')
+            }}
+          >
+            Quay lại danh sách sản phẩm
+          </a>
+        </div>
+      </section>
+    )
+  }
+
   const activeImage = product.gallery[selectedImageIndex] || product.gallery[0]
   const savings = product.originalPrice ? product.originalPrice - product.price : 0
+  const variantStock = matchedVariant ? matchedVariant.stock_quantity : product.totalStock
+  const stockDisplay = variantStock > 0 ? `Còn hàng (${variantStock})` : 'Tạm hết hàng'
 
   const handleSelectOption = (groupId, value) => {
     setSelectedOptions((prev) => ({ ...prev, [groupId]: value }))
@@ -35,9 +131,12 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
   }
 
   const handleAdd = () => {
-    const variantText = product.optionGroups
-      .map((group) => `${group.label} ${selectedOptions[group.id]}`)
-      .join(' · ')
+    const variantText =
+      matchedVariant?.label ||
+      product.optionGroups
+        .map((group) => `${group.label} ${selectedOptions[group.id]}`)
+        .join(' · ') ||
+      'Tiêu chuẩn'
     onAddToCart?.(product, quantity, variantText)
     setShowAddedFeedback(true)
   }
@@ -84,7 +183,7 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
             <div className="detail-head">
               <div className="detail-meta-top">
                 <span className="detail-brand">{product.brand}</span>
-                <span className="detail-stock">{product.stockLabel}</span>
+                <span className="detail-stock">{stockDisplay}</span>
               </div>
 
               <h1 className="detail-title">{product.name}</h1>
@@ -177,12 +276,13 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
                 <button
                   type="button"
                   className="detail-btn detail-btn--primary"
+                  disabled={variantStock <= 0}
                   onClick={handleAdd}
                 >
                   <span className="material-symbols-outlined" aria-hidden="true">
                     add_shopping_cart
                   </span>
-                  <span>Thêm vào giỏ hàng</span>
+                  <span>{variantStock > 0 ? 'Thêm vào giỏ hàng' : 'Hết hàng'}</span>
                 </button>
 
                 <a
@@ -217,7 +317,11 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
                 <span className="material-symbols-outlined" aria-hidden="true">
                   shield
                 </span>
-                <span>Bảo hành 6 tháng</span>
+                <span>
+                  {product.warrantyMonths
+                    ? `Bảo hành ${product.warrantyMonths} tháng`
+                    : 'Đảm bảo chất lượng'}
+                </span>
               </div>
               <div className="detail-commitments__item">
                 <span className="material-symbols-outlined" aria-hidden="true">
@@ -259,7 +363,9 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
               <div className="detail-panel-card">
                 <div className="detail-panel-card__head">
                   <h2 className="detail-panel-card__title">Thông số chi tiết</h2>
-                  <span className="detail-panel-card__code">{product.code}</span>
+                  <span className="detail-panel-card__code">
+                    {matchedVariant?.sku || product.code}
+                  </span>
                 </div>
 
                 <div className="specs-list">
@@ -269,6 +375,12 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
                       <span className="specs-item__value">{spec.value}</span>
                     </div>
                   ))}
+                  {product.warrantyNote && (
+                    <div className="specs-item">
+                      <span className="specs-item__label">Điều kiện bảo hành</span>
+                      <span className="specs-item__value">{product.warrantyNote}</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -294,7 +406,7 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
             </div>
           ) : (
             <div className="detail-reviews-grid">
-              {product.detailReviews.map((review) => (
+              {MOCK_DETAIL_REVIEWS.map((review) => (
                 <article key={review.id} className="detail-review-card">
                   <div className="detail-review-card__head">
                     <span className="detail-review-card__author">{review.author}</span>
@@ -329,7 +441,7 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
           </div>
 
           <div className="detail-related-grid">
-            {relatedProducts.map((item) => (
+            {product.relatedProducts.map((item) => (
               <ProductCard
                 key={item.id}
                 product={item}

@@ -1,68 +1,49 @@
 import { useEffect, useMemo, useState } from 'react'
+import { getAdminPaymentsApi } from '../../../api/adminApi'
+import { formatDateTimeVN } from '../../../api/customerApi'
+import { formatPrice } from '../../../data/products'
 import './PaymentManagePage.css'
 
-const INITIAL_PAYMENTS = [
-  {
-    id: 'pi_3Q8x9GreenCourt',
-    orderCode: '#GC-2026-0842',
-    orderParam: 'GC-2026-0842',
-    customer: 'Trần Thu Hà',
-    email: 'thuha.sport@gmail.com',
-    phone: '0912 334 890',
-    method: 'Stripe',
-    methodDetail: 'Stripe (Visa •••• 4242)',
-    amount: '3.650.000₫',
-    fee: '73.000₫',
-    net: '3.577.000₫',
-    status: 'Thành công',
-    statusText: 'Đã xác nhận thanh toán',
-    time: '24/12/2026 · 10:34:18',
-    notes:
-      'Thanh toán thẻ Visa qua cổng Stripe thành công, đã tự động đối soát khớp với đơn hàng #GC-2026-0842.',
-  },
-  {
-    id: 'cod_2026_0850',
-    orderCode: '#GC-2026-0850',
-    orderParam: 'GC-2026-0850',
-    customer: 'Nguyễn Minh Tuấn',
-    email: 'minhtuan@gmail.com',
-    phone: '0908 456 789',
-    method: 'COD',
-    methodDetail: 'COD (Thu hộ)',
-    amount: '3.450.000₫',
-    fee: '0₫',
-    net: '3.450.000₫',
-    status: 'Chờ thu hộ',
-    statusText: 'Đang chờ đơn vị vận chuyển thu hộ',
-    time: '24/12/2026 · 11:15:02',
-    notes:
-      'Đơn hàng thanh toán khi nhận hàng (COD). Tiền sẽ được đối soát sau khi Giao Hàng Nhanh giao thành công.',
-  },
-  {
-    id: 'pi_3Q8x2Nanoflare',
-    orderCode: '#GC-2026-0791',
-    orderParam: 'GC-2026-0791',
-    customer: 'Phạm Gia Huy',
-    email: 'giahuy.bdm@gmail.com',
-    phone: '0934 789 221',
-    method: 'Stripe',
-    methodDetail: 'Stripe (Mastercard •••• 8810)',
-    amount: '4.950.000₫',
-    fee: '99.000₫',
-    net: '4.851.000₫',
-    status: 'Thành công',
-    statusText: 'Đã xác nhận thanh toán',
-    time: '22/12/2026 · 16:48:55',
-    notes:
-      'Thanh toán thẻ Mastercard qua cổng Stripe thành công, đã hoàn tất đối soát kỳ tháng 12.',
-  },
-]
+const PAYMENT_STATUS_META = {
+  succeeded: { label: 'Thành công', text: 'Đã xác nhận thanh toán', variant: 'success' },
+  pending: { label: 'Chờ thu hộ', text: 'Đang chờ xác nhận / thu hộ', variant: 'pending' },
+  failed: { label: 'Thất bại', text: 'Giao dịch thanh toán thất bại', variant: 'pending' },
+  cancelled: { label: 'Đã hủy', text: 'Giao dịch đã bị hủy theo đơn hàng', variant: 'pending' },
+  refunded: { label: 'Đã hoàn tiền', text: 'Đã hoàn tiền cho khách hàng', variant: 'pending' },
+}
 
 const PAYMENT_FILTERS = [
   { key: 'all', label: 'Tất cả' },
-  { key: 'Stripe', label: 'Stripe' },
-  { key: 'COD', label: 'COD' },
+  { key: 'stripe', label: 'Stripe' },
+  { key: 'cod', label: 'COD' },
 ]
+
+function mapPaymentFromApi(payment) {
+  const statusMeta = PAYMENT_STATUS_META[payment.status] || PAYMENT_STATUS_META.pending
+  const isStripe = payment.method === 'stripe'
+  const amountNum = Number(payment.amount || 0)
+
+  return {
+    id: String(payment.id),
+    transactionCode: payment.transaction_code || `PAY-${payment.id}`,
+    orderCode: payment.order_code ? `#${payment.order_code}` : `#GM-${payment.order_id}`,
+    orderParam: payment.order_code || String(payment.order_id),
+    customer: payment.customer_name || '—',
+    email: payment.customer_email || '—',
+    phone: payment.customer_phone || '—',
+    method: payment.method,
+    methodDetail: isStripe ? 'Stripe (Thẻ quốc tế)' : 'COD (Thu hộ)',
+    amount: formatPrice(amountNum),
+    statusKey: payment.status,
+    status: statusMeta.label,
+    statusText: statusMeta.text,
+    isSuccess: statusMeta.variant === 'success',
+    time: formatDateTimeVN(payment.paid_at || payment.created_at) || '—',
+    notes: isStripe
+      ? `Giao dịch Stripe cho đơn hàng ${payment.order_code ? `#${payment.order_code}` : `#${payment.order_id}`}.`
+      : `Giao dịch thu hộ (COD) cho đơn hàng ${payment.order_code ? `#${payment.order_code}` : `#${payment.order_id}`}.`,
+  }
+}
 
 export default function PaymentManagePage({
   adminSubPath = '',
@@ -70,10 +51,44 @@ export default function PaymentManagePage({
   registerBackFromSubView,
   onViewLinkedOrder,
 }) {
+  const [payments, setPayments] = useState([])
+  const [kpi, setKpi] = useState({
+    stripe_total: 0,
+    cod_total: 0,
+    pending_or_refunded_total: 0,
+    pending_or_refunded_count: 0,
+    stripe_percent: 0,
+    cod_percent: 0,
+  })
+  const [isLoading, setIsLoading] = useState(true)
   const [methodFilter, setMethodFilter] = useState('all')
 
+  useEffect(() => {
+    let isMounted = true
+    getAdminPaymentsApi()
+      .then(({ items, kpi: apiKpi }) => {
+        if (!isMounted) return
+        setPayments(items.map(mapPaymentFromApi))
+        if (apiKpi) setKpi(apiKpi)
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setPayments([])
+      })
+      .finally(() => {
+        if (!isMounted) return
+        setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
   const activePayment = adminSubPath
-    ? INITIAL_PAYMENTS.find((item) => item.id === adminSubPath) || null
+    ? payments.find(
+        (item) => item.id === adminSubPath || item.transactionCode === adminSubPath,
+      ) || null
     : null
 
   const navigateSubView = (nextSubPath) => {
@@ -95,12 +110,11 @@ export default function PaymentManagePage({
   })
 
   const filteredPayments = useMemo(() => {
-    if (methodFilter === 'all') return INITIAL_PAYMENTS
-    return INITIAL_PAYMENTS.filter((item) => item.method === methodFilter)
-  }, [methodFilter])
+    if (methodFilter === 'all') return payments
+    return payments.filter((item) => item.method === methodFilter)
+  }, [payments, methodFilter])
 
   if (activePayment) {
-    const isSuccess = activePayment.status === 'Thành công'
     return (
       <div className="payment-subpage">
         <section className="payment-card" aria-label="Thông tin giao dịch">
@@ -120,7 +134,9 @@ export default function PaymentManagePage({
             <div className="payment-form-grid-2">
               <div className="payment-field">
                 <span className="payment-field__label">Mã giao dịch</span>
-                <div className="payment-field__static is-mono">{activePayment.id}</div>
+                <div className="payment-field__static is-mono">
+                  {activePayment.transactionCode}
+                </div>
               </div>
 
               <div className="payment-field">
@@ -138,7 +154,7 @@ export default function PaymentManagePage({
                   <span>{activePayment.statusText}</span>
                   <span
                     className={`payment-status-pill ${
-                      isSuccess ? 'is-success' : 'is-pending'
+                      activePayment.isSuccess ? 'is-success' : 'is-pending'
                     }`}
                   >
                     {activePayment.status}
@@ -162,7 +178,7 @@ export default function PaymentManagePage({
             <div>
               <h2 className="payment-card__title">Cổng thanh toán &amp; Giá trị</h2>
               <p className="payment-card__subtitle">
-                Phương thức thanh toán, phí cổng và số tiền thực nhận
+                Phương thức thanh toán và tổng giá trị giao dịch
               </p>
             </div>
           </div>
@@ -180,16 +196,6 @@ export default function PaymentManagePage({
               <div className="payment-field__static is-amount">
                 {activePayment.amount}
               </div>
-            </div>
-
-            <div className="payment-field">
-              <span className="payment-field__label">Phí xử lý cổng thanh toán</span>
-              <div className="payment-field__static is-money">{activePayment.fee}</div>
-            </div>
-
-            <div className="payment-field">
-              <span className="payment-field__label">Số tiền thực nhận</span>
-              <div className="payment-field__static is-money">{activePayment.net}</div>
             </div>
           </div>
         </section>
@@ -235,7 +241,7 @@ export default function PaymentManagePage({
             <div>
               <h2 className="payment-card__title">Ghi chú đối soát</h2>
               <p className="payment-card__subtitle">
-                Thông tin xác thực từ cổng thanh toán hoặc đơn vị vận chuyển
+                Thông tin ghi nhận theo đơn hàng từ hệ thống
               </p>
             </div>
           </div>
@@ -279,21 +285,29 @@ export default function PaymentManagePage({
     <div className="payment-manage-page">
       <section aria-label="Thống kê thanh toán" className="payment-kpi-grid">
         <article className="payment-kpi-card">
-          <span className="payment-kpi-label">Doanh thu qua Stripe (Tháng 12)</span>
-          <p className="payment-kpi-value is-primary">342.500.000₫</p>
-          <span className="payment-kpi-note is-primary">70.5% tổng giao dịch</span>
+          <span className="payment-kpi-label">Doanh thu qua Stripe</span>
+          <p className="payment-kpi-value is-primary">{formatPrice(kpi.stripe_total || 0)}</p>
+          <span className="payment-kpi-note is-primary">
+            {kpi.stripe_percent || 0}% tổng giao dịch hiệu lực
+          </span>
         </article>
 
         <article className="payment-kpi-card">
           <span className="payment-kpi-label">Thanh toán khi nhận hàng (COD)</span>
-          <p className="payment-kpi-value">143.400.000₫</p>
-          <span className="payment-kpi-note">29.5% tổng giao dịch</span>
+          <p className="payment-kpi-value">{formatPrice(kpi.cod_total || 0)}</p>
+          <span className="payment-kpi-note">
+            {kpi.cod_percent || 0}% tổng giao dịch hiệu lực
+          </span>
         </article>
 
         <article className="payment-kpi-card">
-          <span className="payment-kpi-label">Hoàn tiền / Chờ đối soát</span>
-          <p className="payment-kpi-value">1.800.000₫</p>
-          <span className="payment-kpi-note">1 giao dịch trong tháng</span>
+          <span className="payment-kpi-label">Chờ thu hộ / Hoàn tiền</span>
+          <p className="payment-kpi-value">
+            {formatPrice(kpi.pending_or_refunded_total || 0)}
+          </p>
+          <span className="payment-kpi-note">
+            {kpi.pending_or_refunded_count || 0} giao dịch cần theo dõi
+          </span>
         </article>
       </section>
 
@@ -302,7 +316,11 @@ export default function PaymentManagePage({
           <h2 id="payment-table-heading" className="payment-table-title">
             Nhật ký giao dịch gần đây
           </h2>
-          <div className="payment-filter-pills" role="group" aria-label="Lọc theo phương thức thanh toán">
+          <div
+            className="payment-filter-pills"
+            role="group"
+            aria-label="Lọc theo phương thức thanh toán"
+          >
             {PAYMENT_FILTERS.map((filter) => (
               <button
                 key={filter.key}
@@ -337,12 +355,23 @@ export default function PaymentManagePage({
               </tr>
             </thead>
             <tbody>
-              {filteredPayments.map((payment) => {
-                const isSuccess = payment.status === 'Thành công'
-                return (
+              {isLoading ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '24px' }}>
+                    Đang tải danh sách giao dịch thanh toán...
+                  </td>
+                </tr>
+              ) : filteredPayments.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '24px' }}>
+                    Không có giao dịch thanh toán phù hợp.
+                  </td>
+                </tr>
+              ) : (
+                filteredPayments.map((payment) => (
                   <tr key={payment.id}>
                     <td data-label="Mã giao dịch" className="payment-id-cell">
-                      {payment.id}
+                      {payment.transactionCode}
                     </td>
                     <td data-label="Đơn hàng" className="payment-order-cell">
                       {payment.orderCode}
@@ -353,7 +382,7 @@ export default function PaymentManagePage({
                     <td
                       data-label="Cổng TT"
                       className={`payment-method-cell ${
-                        payment.method === 'Stripe' ? 'is-stripe' : ''
+                        payment.method === 'stripe' ? 'is-stripe' : ''
                       }`}
                     >
                       {payment.methodDetail}
@@ -364,7 +393,7 @@ export default function PaymentManagePage({
                     <td data-label="Trạng thái">
                       <span
                         className={`payment-status-pill ${
-                          isSuccess ? 'is-success' : 'is-pending'
+                          payment.isSuccess ? 'is-success' : 'is-pending'
                         }`}
                       >
                         {payment.status}
@@ -374,7 +403,7 @@ export default function PaymentManagePage({
                       <button
                         type="button"
                         onClick={() => openDetailView(payment)}
-                        aria-label={`Xem chi tiết giao dịch ${payment.id}`}
+                        aria-label={`Xem chi tiết giao dịch ${payment.transactionCode}`}
                         title="Xem chi tiết"
                         className="payment-icon-btn"
                       >
@@ -384,8 +413,8 @@ export default function PaymentManagePage({
                       </button>
                     </td>
                   </tr>
-                )
-              })}
+                ))
+              )}
             </tbody>
           </table>
         </div>

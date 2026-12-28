@@ -46,7 +46,7 @@ class AuthController extends Controller
             'message' => 'Đăng nhập thành công.',
             'token_type' => 'Bearer',
             'token' => $token,
-            'user' => $this->formatUser($user),
+            'user' => $user->toAuthPayload(),
         ]);
     }
 
@@ -65,7 +65,7 @@ class AuthController extends Controller
         }
 
         return response()->json([
-            'user' => $this->formatUser($user),
+            'user' => $user->toAuthPayload(),
         ]);
     }
 
@@ -79,27 +79,5 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Đăng xuất thành công.',
         ]);
-    }
-
-    /**
-     * Format user attributes returned by auth endpoints.
-     *
-     * @return array<string, mixed>
-     */
-    private function formatUser(User $user): array
-    {
-        return [
-            'id' => $user->id,
-            'code' => $user->code,
-            'name' => $user->name,
-            'username' => $user->username,
-            'email' => $user->email,
-            'phone' => $user->phone,
-            'dob' => $user->dob?->format('Y-m-d'),
-            'gender' => $user->gender,
-            'role' => $user->role,
-            'status' => $user->status,
-            'last_login_at' => $user->last_login_at?->toIso8601String(),
-        ];
     }
 }

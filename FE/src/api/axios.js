@@ -42,7 +42,12 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     const requestUrl = error.config?.url || ''
-    if (error.response?.status === 401 && !requestUrl.includes('/login') && getAuthToken()) {
+    if (
+      error.response?.status === 401 &&
+      !requestUrl.includes('/login') &&
+      !requestUrl.includes('/auth/social/exchange') &&
+      getAuthToken()
+    ) {
       clearAuthToken()
       window.dispatchEvent(new Event('auth:unauthorized'))
     }

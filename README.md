@@ -85,6 +85,52 @@ docker compose exec backend php artisan migrate --seed
 
 ---
 
+## Cấu hình Đăng nhập Google & Facebook (OAuth 2.0)
+
+Các biến môi trường mẫu đã được khai báo trong `BE/.env.example`. Để test đăng nhập thật trên máy local, tạo ứng dụng OAuth và điền vào `BE/.env` (tuyệt đối không commit `BE/.env`):
+
+```dotenv
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+GOOGLE_REDIRECT_URI="http://localhost:8000/api/auth/google/callback"
+
+FACEBOOK_CLIENT_ID=...
+FACEBOOK_CLIENT_SECRET=...
+FACEBOOK_REDIRECT_URI="http://localhost:8000/api/auth/facebook/callback"
+```
+
+### 1. Tạo credentials trên Google Cloud Console
+
+1. Truy cập [Google Cloud Console](https://console.cloud.google.com/) và chọn hoặc tạo Project mới (vd: `Goodminton Shop`).
+2. Vào **Google Auth Platform** (hoặc **APIs & Services → OAuth consent screen**):
+   - Chọn **External**, điền tên ứng dụng (`Goodminton`), email hỗ trợ và email liên hệ developer.
+   - Ở mục **Audience / Test users**, thêm các tài khoản Gmail sẽ dùng để test (khi ứng dụng đang ở trạng thái *Testing*).
+3. Vào **Clients** (hoặc **APIs & Services → Credentials → Create Credentials → OAuth client ID**):
+   - Application type: **Web application**.
+   - **Authorized JavaScript origins:** `http://localhost:5173` và `http://localhost:8000`.
+   - **Authorized redirect URIs:** `http://localhost:8000/api/auth/google/callback`.
+4. Copy **Client ID** và **Client Secret** dán vào `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` trong `BE/.env`.
+
+### 2. Tạo credentials trên Meta for Developers (Facebook)
+
+1. Truy cập [Meta for Developers](https://developers.facebook.com/) → **My Apps → Create App**.
+2. Chọn Use case **Authenticate and request data from users with Facebook Login** (hoặc loại ứng dụng hỗ trợ **Facebook Login**), đặt tên app (vd: `Goodminton Local`).
+3. Vào **Facebook Login → Settings** (hoặc **Use cases → Authentication and account creation → Customize**):
+   - Bật **Client OAuth login** và **Web OAuth login**.
+   - **Valid OAuth Redirect URIs:** `http://localhost:8000/api/auth/facebook/callback`.
+   - Đảm bảo quyền `email` và `public_profile` được bật.
+4. Vào **App Settings → Basic**:
+   - **App Domains:** `localhost`.
+   - Copy **App ID** và **App Secret** dán vào `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET` trong `BE/.env`.
+5. Nếu ứng dụng ở chế độ **Development**, thêm tài khoản Facebook của thành viên test tại **App roles → Roles → Testers** (và người được mời phải chấp nhận lời mời).
+
+> Sau khi cập nhật `BE/.env`, xóa cache cấu hình nếu có:
+> ```bash
+> docker compose exec backend php artisan config:clear
+> ```
+
+---
+
 ## Kết nối PostgreSQL bằng DBeaver
 
 Tạo connection mới chọn **PostgreSQL** với thông tin mặc định:

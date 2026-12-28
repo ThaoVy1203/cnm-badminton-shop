@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getMeApi, logoutApi } from './api/authApi'
+import {
+  exchangeSocialCodeApi,
+  getMeApi,
+  getSocialErrorMessage,
+  logoutApi,
+} from './api/authApi'
 import { clearAuthToken, getAuthToken, setAuthToken } from './api/axios'
 import { ADMIN_NAV_ITEMS } from './data/adminNav'
 import { orders as initialOrders } from './data/orders'
@@ -64,6 +69,21 @@ const DEFAULT_ROUTE = {
   orderId: null,
   adminTab: 'dashboard',
   adminSubPath: '',
+  socialCode: '',
+  socialError: '',
+  socialProvider: '',
+}
+
+const socialExchangePromises = new Map()
+
+function exchangeSocialCodeOnce(code) {
+  if (!socialExchangePromises.has(code)) {
+    const promise = exchangeSocialCodeApi(code).finally(() => {
+      setTimeout(() => socialExchangePromises.delete(code), 5000)
+    })
+    socialExchangePromises.set(code, promise)
+  }
+  return socialExchangePromises.get(code)
 }
 
 const PROTECTED_CUSTOMER_PAGES = new Set([
@@ -156,11 +176,42 @@ function getRouteFromHash() {
   if (hash.startsWith('#/notifications')) {
     return { ...DEFAULT_ROUTE, page: 'notifications' }
   }
+  if (hash.startsWith('#/auth/callback')) {
+    const queryIndex = hash.indexOf('?')
+    const params = new URLSearchParams(queryIndex !== -1 ? hash.slice(queryIndex + 1) : '')
+    const code = params.get('code') || ''
+    if (!code) {
+      return {
+        ...DEFAULT_ROUTE,
+        page: 'login',
+        socialError: 'invalid_state',
+      }
+    }
+    return {
+      ...DEFAULT_ROUTE,
+      page: 'auth-callback',
+      socialCode: code,
+    }
+  }
   if (hash.startsWith('#/login') || hash.startsWith('#/account')) {
-    return { ...DEFAULT_ROUTE, page: 'login' }
+    const queryIndex = hash.indexOf('?')
+    const params = new URLSearchParams(queryIndex !== -1 ? hash.slice(queryIndex + 1) : '')
+    return {
+      ...DEFAULT_ROUTE,
+      page: 'login',
+      socialError: params.get('social_error') || '',
+      socialProvider: params.get('provider') || '',
+    }
   }
   if (hash.startsWith('#/register')) {
-    return { ...DEFAULT_ROUTE, page: 'register' }
+    const queryIndex = hash.indexOf('?')
+    const params = new URLSearchParams(queryIndex !== -1 ? hash.slice(queryIndex + 1) : '')
+    return {
+      ...DEFAULT_ROUTE,
+      page: 'register',
+      socialError: params.get('social_error') || '',
+      socialProvider: params.get('provider') || '',
+    }
   }
   return { ...DEFAULT_ROUTE }
 }
@@ -206,6 +257,7 @@ function App() {
   const [currentUser, setCurrentUser] = useState(null)
   const [isCheckingAuth, setIsCheckingAuth] = useState(() => Boolean(getAuthToken()))
   const [authNotice, setAuthNotice] = useState('')
+  const [authNoticeType, setAuthNoticeType] = useState('info')
   const [cartItems, setCartItems] = useState(INITIAL_CART_ITEMS)
   const [orders, setOrders] = useState(initialOrders)
   const [promoCode, setPromoCode] = useState('')
@@ -343,6 +395,7 @@ function App() {
     const handleUnauthorized = () => {
       setCurrentUser(null)
       setAuthNotice('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.')
+      setAuthNoticeType('info')
       setRoute({ ...DEFAULT_ROUTE, page: 'login' })
       if (window.location.hash !== '#/login') {
         window.history.replaceState(null, '', '#/login')
@@ -396,12 +449,14 @@ function App() {
     (page, sectionId, category = 'all', productId = null, profileTab = 'info', orderId = null) => {
       if (PROTECTED_CUSTOMER_PAGES.has(page) && !currentUser) {
         setAuthNotice('Vui lòng đăng nhập để sử dụng chức năng này.')
+        setAuthNoticeType('info')
         pushRoute({ ...DEFAULT_ROUTE, page: 'login' })
         return
       }
 
-      if (page === 'login' && !currentUser) {
+      if ((page === 'login' || page === 'register') && !currentUser) {
         setAuthNotice('')
+        setAuthNoticeType('info')
       }
 
       pushRoute(
@@ -423,6 +478,7 @@ function App() {
     (adminTab = 'dashboard', adminSubPath = '') => {
       if (!currentUser) {
         setAuthNotice('Vui lòng đăng nhập bằng tài khoản quản trị viên.')
+        setAuthNoticeType('info')
         pushRoute({ ...DEFAULT_ROUTE, page: 'login' })
         return
       }
@@ -476,6 +532,7 @@ function App() {
       }
       setCurrentUser(normalized)
       setAuthNotice('')
+      setAuthNoticeType('info')
       if (normalized?.role === 'admin') {
         pushRoute({ ...DEFAULT_ROUTE, page: 'admin', adminTab: 'dashboard' })
       } else {
@@ -511,6 +568,7 @@ function App() {
     (product, quantity = 1, variantText) => {
       if (!currentUser) {
         setAuthNotice('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng.')
+        setAuthNoticeType('info')
         pushRoute({ ...DEFAULT_ROUTE, page: 'login' })
         return
       }
@@ -660,7 +718,73 @@ function App() {
     }
   }, [route.page, handleNavigate])
 
+  useEffect(() => {
+    if (!route.socialError || (route.page !== 'login' && route.page !== 'register')) {
+      return
+    }
+
+    const cleanHash = route.page === 'register' ? '#/register' : '#/login'
+    if (window.location.hash !== cleanHash) {
+      window.history.replaceState(null, '', cleanHash)
+    }
+  }, [route.page, route.socialError])
+
+  useEffect(() => {
+    if (route.page !== 'auth-callback' || !route.socialCode) return
+
+    let isMounted = true
+    exchangeSocialCodeOnce(route.socialCode)
+      .then((data) => {
+        if (!isMounted) return
+        handleLoginSuccess(data.user, data.token, true)
+      })
+      .catch((error) => {
+        if (!isMounted) return
+        const serverMessage = error.response?.data?.message
+        setAuthNotice(
+          serverMessage || 'Không thể hoàn tất đăng nhập mạng xã hội. Vui lòng thử lại.',
+        )
+        setAuthNoticeType('error')
+        pushRoute({ ...DEFAULT_ROUTE, page: 'login' })
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [route.page, route.socialCode, handleLoginSuccess, pushRoute])
+
+  const socialRouteNotice =
+    route.socialError && (route.page === 'login' || route.page === 'register')
+      ? {
+          text: getSocialErrorMessage(route.socialError, route.socialProvider),
+          type: route.socialError === 'cancelled' ? 'info' : 'error',
+        }
+      : null
+
+  const effectiveAuthNotice = authNotice || socialRouteNotice?.text || ''
+  const effectiveAuthNoticeType = authNotice
+    ? authNoticeType
+    : socialRouteNotice?.type || 'info'
+
   const headerActivePage = route.page === 'product-detail' ? 'products' : route.page
+
+  // Trang xử lý callback OAuth Google / Facebook
+  if (route.page === 'auth-callback') {
+    return (
+      <div className="auth-page">
+        <main className="auth-main">
+          <section className="auth-card" aria-label="Đang xác thực đăng nhập">
+            <div className="auth-card__head">
+              <h1 className="auth-card__title">Đang xác thực...</h1>
+              <p className="auth-card__subtitle">
+                Vui lòng chờ trong giây lát để hoàn tất đăng nhập vào Goodminton.
+              </p>
+            </div>
+          </section>
+        </main>
+      </div>
+    )
+  }
 
   // Trang Đăng nhập / Đăng ký dùng layout tối giản riêng (không gồm Footer/Chatbot)
   if (route.page === 'login') {
@@ -668,13 +792,20 @@ function App() {
       <LoginPage
         onNavigate={handleNavigate}
         onLoginSuccess={handleLoginSuccess}
-        notice={authNotice}
+        notice={effectiveAuthNotice}
+        noticeType={effectiveAuthNoticeType}
       />
     )
   }
 
   if (route.page === 'register') {
-    return <RegisterPage onNavigate={handleNavigate} />
+    return (
+      <RegisterPage
+        onNavigate={handleNavigate}
+        notice={effectiveAuthNotice}
+        noticeType={effectiveAuthNoticeType}
+      />
+    )
   }
 
   const needsAuth =

@@ -84,6 +84,29 @@ class User extends Authenticatable
     }
 
     /**
+     * Format user attributes returned by auth endpoints.
+     *
+     * @return array<string, mixed>
+     */
+    public function toAuthPayload(): array
+    {
+        return [
+            'id' => $this->id,
+            'code' => $this->code,
+            'name' => $this->name,
+            'username' => $this->username,
+            'email' => $this->email,
+            'phone' => $this->phone,
+            'dob' => $this->dob?->format('Y-m-d'),
+            'gender' => $this->gender,
+            'role' => $this->role,
+            'status' => $this->status,
+            'provider' => $this->provider,
+            'last_login_at' => $this->last_login_at?->toIso8601String(),
+        ];
+    }
+
+    /**
      * Get all orders placed by this user.
      */
     public function orders(): HasMany

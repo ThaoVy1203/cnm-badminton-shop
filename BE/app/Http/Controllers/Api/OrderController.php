@@ -148,6 +148,16 @@ class OrderController extends Controller
         return $this->show($request, (string) $order->id)->setStatusCode(201);
     }
 
+    public function cancel(Request $request, string $idOrCode, OrderService $orders): JsonResponse
+    {
+        $id = $this->parseOrderId($idOrCode);
+        abort_unless($id, 404);
+        $data = $request->validate(['reason' => 'nullable|string|max:500']);
+        $orders->cancel($request->user(), $id, $data['reason'] ?? 'Khách hàng yêu cầu hủy');
+
+        return $this->show($request, (string) $id);
+    }
+
     private function parseOrderId(string $idOrCode): ?int
     {
         $clean = trim($idOrCode);

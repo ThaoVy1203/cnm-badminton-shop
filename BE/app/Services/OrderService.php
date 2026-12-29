@@ -75,4 +75,32 @@ class OrderService
             return $order;
         }, 3);
     }
+
+    public function cancel(User $user, int $id, string $reason): void
+    {
+        DB::transaction(function () use ($user, $id, $reason) {
+            $order = $user->orders()->lockForUpdate()->findOrFail($id);
+            $payments = $order->payments()->lockForUpdate()->get();
+            abort_if($order->status !== 'pending' || $payments->contains('status', 'succeeded')
+                || $payments->contains('method', 'stripe'), 409, 'Đơn này không thể tự hủy. Vui lòng liên hệ cửa hàng.');
+
+            if ($order->stock_reserved) {
+                foreach ($order->items()->orderBy('product_variant_id')->get() as $item) {
+                    if ($item->product_variant_id) {
+                        ProductVariant::whereKey($item->product_variant_id)->increment('stock_quantity', $item->quantity);
+                    }
+                }
+                if ($order->coupon_id) {
+                    Coupon::whereKey($order->coupon_id)->where('used_count', '>', 0)->decrement('used_count');
+                }
+            }
+            $order->update([
+                'status' => 'cancelled', 'cancelled_at' => now(),
+                'cancel_reason' => $reason, 'stock_reserved' => false,
+            ]);
+            $order->payments()->where('status', 'pending')->update(['status' => 'cancelled']);
+            $order->timelines()->where('is_done', false)->delete();
+            $order->timelines()->create(['step_key' => 'cancelled', 'is_done' => true, 'occurred_at' => $order->cancelled_at]);
+        }, 3);
+    }
 }

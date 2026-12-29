@@ -41,6 +41,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/orders/preview', [OrderController::class, 'preview']);
     Route::post('/orders', [OrderController::class, 'store']);
+    Route::post('/orders/{idOrCode}/cancel', [OrderController::class, 'cancel']);
     Route::get('/orders', [OrderController::class, 'index']);
     Route::get('/orders/{idOrCode}', [OrderController::class, 'show']);
     Route::get('/addresses', [AddressController::class, 'index']);

@@ -59,6 +59,37 @@ class SocialAuthTest extends TestCase
         );
     }
 
+    public function test_facebook_redirect_uses_configured_scopes(): void
+    {
+        config(['services.facebook.scopes' => ['public_profile']]);
+
+        $driver = Mockery::mock();
+        $driver->shouldReceive('stateless')->once()->andReturnSelf();
+        $driver->shouldReceive('with')->once()->withArgs(
+            fn (array $params): bool => is_string($params['state'] ?? null) && strlen($params['state']) === 40
+        )->andReturnSelf();
+        $driver->shouldReceive('scopes')->once()->with(['public_profile'])->andReturnSelf();
+        $driver->shouldReceive('redirect')->once()->andReturn(
+            new RedirectResponse('https://www.facebook.com/v23.0/dialog/oauth?mock=1')
+        );
+
+        Socialite::shouldReceive('driver')->once()->with('facebook')->andReturn($driver);
+
+        $this->get('/api/auth/facebook/redirect')
+            ->assertRedirect('https://www.facebook.com/v23.0/dialog/oauth?mock=1');
+    }
+
+    public function test_oauth_compliance_pages_return_ok(): void
+    {
+        $this->get('/privacy-policy')
+            ->assertOk()
+            ->assertSee('Goodminton');
+
+        $this->get('/data-deletion')
+            ->assertOk()
+            ->assertSee('Goodminton');
+    }
+
     public function test_redirect_handles_missing_provider_credentials_gracefully(): void
     {
         config(['services.facebook.client_id' => null, 'services.facebook.client_secret' => null]);

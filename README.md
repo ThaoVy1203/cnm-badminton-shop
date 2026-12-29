@@ -124,7 +124,7 @@ FACEBOOK_REDIRECT_URI="http://localhost:8000/api/auth/facebook/callback"
    - Copy **App ID** và **App Secret** dán vào `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET` trong `BE/.env`.
 5. Để cho phép nhiều tài khoản Facebook đăng nhập:
    - **Khi dev local (chế độ Development):** chỉ Admin/Developer/Tester mới đăng nhập được; cần thêm tài khoản Facebook khác vào **App roles → Roles → Testers** (người được mời phải vào Meta Developers xác nhận lời mời).
-   - **Khi mở cho mọi tài khoản Facebook (chế độ Live):** điền **Privacy Policy URL**, **User Data Deletion URL/Instructions**, **App Icon** & **Category** trong *App Settings → Basic*, bật công tắc **App Mode → Live** (và xin *Advanced Access* cho `email` nếu cần khi deploy HTTPS; backend cũng đã hỗ trợ tài khoản Facebook không trả về email).
+   - **Khi mở cho mọi tài khoản Facebook (chế độ Live):** vào **Use cases → Authentication and account creation → Customize → Permissions**, bật đủ `public_profile` và `email` (nhấn **Increase Access** nếu có). Sau đó điền **Privacy Policy URL** (`https://<domain>/privacy-policy`), **User Data Deletion Instructions URL** (`https://<domain>/data-deletion`), **App Icon** & **Category** trong *App Settings → Basic*, rồi bật công tắc **App Mode → Live**. Nếu Live mode chưa được bật quyền `email`, đặt `FACEBOOK_SCOPES=public_profile` trong `BE/.env` (backend đã hỗ trợ tài khoản Facebook không trả về email).
 
 > Sau khi cập nhật `BE/.env`, xóa cache cấu hình nếu có:
 > ```bash

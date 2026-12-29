@@ -102,6 +102,7 @@ class User extends Authenticatable
             'role' => $this->role,
             'status' => $this->status,
             'provider' => $this->provider,
+            'has_password' => filled($this->password),
             'last_login_at' => $this->last_login_at?->toIso8601String(),
         ];
     }

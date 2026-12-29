@@ -104,7 +104,7 @@ FACEBOOK_REDIRECT_URI="http://localhost:8000/api/auth/facebook/callback"
 1. Truy cập [Google Cloud Console](https://console.cloud.google.com/) và chọn hoặc tạo Project mới (vd: `Goodminton Shop`).
 2. Vào **Google Auth Platform** (hoặc **APIs & Services → OAuth consent screen**):
    - Chọn **External**, điền tên ứng dụng (`Goodminton`), email hỗ trợ và email liên hệ developer.
-   - Ở mục **Audience / Test users**, thêm các tài khoản Gmail sẽ dùng để test (khi ứng dụng đang ở trạng thái *Testing*).
+   - Ở mục **Audience**, mặc định ứng dụng đang ở trạng thái **Testing** (chỉ các Gmail thêm trong *Test users* mới đăng nhập được). Để **mọi tài khoản Google** đều đăng nhập được, bấm **Publish App** để chuyển trạng thái từ *Testing* sang **In production**.
 3. Vào **Clients** (hoặc **APIs & Services → Credentials → Create Credentials → OAuth client ID**):
    - Application type: **Web application**.
    - **Authorized JavaScript origins:** `http://localhost:5173` và `http://localhost:8000`.
@@ -122,7 +122,9 @@ FACEBOOK_REDIRECT_URI="http://localhost:8000/api/auth/facebook/callback"
 4. Vào **App Settings → Basic**:
    - **App Domains:** `localhost`.
    - Copy **App ID** và **App Secret** dán vào `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET` trong `BE/.env`.
-5. Nếu ứng dụng ở chế độ **Development**, thêm tài khoản Facebook của thành viên test tại **App roles → Roles → Testers** (và người được mời phải chấp nhận lời mời).
+5. Để cho phép nhiều tài khoản Facebook đăng nhập:
+   - **Khi dev local (chế độ Development):** chỉ Admin/Developer/Tester mới đăng nhập được; cần thêm tài khoản Facebook khác vào **App roles → Roles → Testers** (người được mời phải vào Meta Developers xác nhận lời mời).
+   - **Khi mở cho mọi tài khoản Facebook (chế độ Live):** điền **Privacy Policy URL**, **User Data Deletion URL/Instructions**, **App Icon** & **Category** trong *App Settings → Basic*, bật công tắc **App Mode → Live** (và xin *Advanced Access* cho `email` nếu cần khi deploy HTTPS; backend cũng đã hỗ trợ tài khoản Facebook không trả về email).
 
 > Sau khi cập nhật `BE/.env`, xóa cache cấu hình nếu có:
 > ```bash

@@ -149,8 +149,11 @@ function Header({
                 {currentUser ? (
                   <div className="account-dropdown">
                     <div className="account-dropdown__user">
-                      <p className="account-dropdown__email" title={currentUser.email}>
-                        {currentUser.email}
+                      <p
+                        className="account-dropdown__email"
+                        title={currentUser.email || currentUser.username}
+                      >
+                        {currentUser.email || currentUser.username}
                       </p>
                     </div>
 

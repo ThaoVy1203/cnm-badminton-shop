@@ -39,7 +39,9 @@ class SocialAuthTest extends TestCase
         $driver->shouldReceive('with')->once()->withArgs(function (array $params) use (&$capturedState): bool {
             $capturedState = $params['state'] ?? null;
 
-            return is_string($capturedState) && strlen($capturedState) === 40;
+            return is_string($capturedState)
+                && strlen($capturedState) === 40
+                && ($params['prompt'] ?? null) === 'select_account';
         })->andReturnSelf();
         $driver->shouldReceive('redirect')->once()->andReturn(
             new RedirectResponse('https://accounts.google.com/o/oauth2/auth?mock=1')
@@ -119,6 +121,7 @@ class SocialAuthTest extends TestCase
             ->assertJsonPath('token_type', 'Bearer')
             ->assertJsonPath('user.email', 'minhanh@gmail.com')
             ->assertJsonPath('user.provider', 'google')
+            ->assertJsonPath('user.has_password', false)
             ->assertJsonPath('user.role', 'customer');
 
         $token = $exchangeResponse->json('token');
@@ -265,23 +268,55 @@ class SocialAuthTest extends TestCase
         $this->assertSame(1, User::query()->count());
     }
 
-    public function test_callback_rejects_when_provider_does_not_return_email(): void
+    public function test_facebook_callback_allows_users_without_email(): void
     {
-        $state = str_repeat('f', 40);
-        Cache::put("social_auth_state:facebook:{$state}", ['intent' => 'register'], now()->addMinutes(10));
+        $stateOne = str_repeat('f', 40);
+        Cache::put("social_auth_state:facebook:{$stateOne}", ['intent' => 'register'], now()->addMinutes(10));
 
         $this->mockSocialiteCallback('facebook', [
             'id' => 'fb-no-email-1',
-            'name' => 'Người dùng Facebook',
+            'name' => 'Nguyễn Văn An',
             'email' => null,
         ]);
 
-        $response = $this->get("/api/auth/facebook/callback?state={$state}&code=oauth-code");
+        $responseOne = $this->get("/api/auth/facebook/callback?state={$stateOne}&code=oauth-code");
 
-        $response->assertRedirect(
-            'http://localhost:5173/#/register?social_error=email_missing&provider=facebook'
+        $responseOne->assertStatus(302);
+        $this->assertStringStartsWith(
+            'http://localhost:5173/#/auth/callback?code=',
+            (string) $responseOne->headers->get('Location')
         );
-        $this->assertSame(0, User::query()->count());
+        $this->assertDatabaseHas('users', [
+            'provider' => 'facebook',
+            'provider_id' => 'fb-no-email-1',
+            'email' => null,
+            'username' => 'nguyen_van_an',
+        ]);
+
+        // Ensure a second Facebook user without email can also sign up cleanly
+        $stateTwo = str_repeat('k', 40);
+        Cache::put("social_auth_state:facebook:{$stateTwo}", ['intent' => 'login'], now()->addMinutes(10));
+
+        $this->mockSocialiteCallback('facebook', [
+            'id' => 'fb-no-email-2',
+            'name' => 'Nguyễn Văn An',
+            'email' => '',
+        ]);
+
+        $responseTwo = $this->get("/api/auth/facebook/callback?state={$stateTwo}&code=oauth-code");
+
+        $responseTwo->assertStatus(302);
+        $this->assertStringStartsWith(
+            'http://localhost:5173/#/auth/callback?code=',
+            (string) $responseTwo->headers->get('Location')
+        );
+        $this->assertDatabaseHas('users', [
+            'provider' => 'facebook',
+            'provider_id' => 'fb-no-email-2',
+            'email' => null,
+            'username' => 'nguyen_van_an_1',
+        ]);
+        $this->assertSame(2, User::query()->count());
     }
 
     public function test_callback_handles_user_cancellation(): void
@@ -347,6 +382,19 @@ class SocialAuthTest extends TestCase
         ])->assertStatus(401);
     }
 
+    public function test_auth_endpoints_enforce_rate_limiting(): void
+    {
+        for ($i = 0; $i < 15; $i++) {
+            $this->postJson('/api/auth/social/exchange', [
+                'code' => str_repeat('z', 64),
+            ])->assertStatus(401);
+        }
+
+        $this->postJson('/api/auth/social/exchange', [
+            'code' => str_repeat('z', 64),
+        ])->assertStatus(429);
+    }
+
     /**
      * Mock Socialite::driver($provider)->stateless()->user().
      *
@@ -362,6 +410,9 @@ class SocialAuthTest extends TestCase
 
         $driver = Mockery::mock();
         $driver->shouldReceive('stateless')->once()->andReturnSelf();
+        if ($provider === 'facebook') {
+            $driver->shouldReceive('fields')->once()->with(['id', 'name', 'email'])->andReturnSelf();
+        }
         $driver->shouldReceive('user')->once()->andReturn($socialUser);
 
         Socialite::shouldReceive('driver')->once()->with($provider)->andReturn($driver);

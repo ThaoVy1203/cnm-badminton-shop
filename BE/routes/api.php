@@ -18,8 +18,8 @@ use Illuminate\Support\Facades\Route;
 
 // Public routes
 Route::get('/health', HealthController::class);
-Route::post('/login', [AuthController::class, 'login']);
-Route::post('/auth/social/exchange', [SocialAuthController::class, 'exchange']);
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:15,1');
+Route::post('/auth/social/exchange', [SocialAuthController::class, 'exchange'])->middleware('throttle:15,1');
 Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect']);
 Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback']);
 

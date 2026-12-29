@@ -56,7 +56,12 @@ class SocialAuthController extends Controller
             ->with($withParams);
 
         if ($provider === 'facebook') {
-            $driver->scopes(['email']);
+            $configuredScopes = config('services.facebook.scopes');
+            $driver->scopes(
+                is_array($configuredScopes) && $configuredScopes !== []
+                    ? $configuredScopes
+                    : ['public_profile', 'email']
+            );
         }
 
         return $driver->redirect();

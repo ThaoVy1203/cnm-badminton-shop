@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   exchangeSocialCodeApi,
   getMeApi,
@@ -10,8 +10,8 @@ import {
   getAddressesApi,
   getCartApi,
   getOrdersApi,
-  mapCartItemFromApi,
 } from './api/customerApi'
+import { useShopping } from './api/useShopping'
 import { ADMIN_NAV_ITEMS } from './data/adminNav'
 import AdminLayout from './layouts/AdminLayout/AdminLayout'
 import CustomerLayout from './layouts/CustomerLayout/CustomerLayout'
@@ -80,13 +80,6 @@ function normalizeUser(apiUser) {
     ...apiUser,
     fullName: apiUser.fullName || apiUser.name || apiUser.username,
   }
-}
-
-function getDefaultVariant(product) {
-  if (!product.optionGroups || product.optionGroups.length === 0) {
-    return 'Tiêu chuẩn'
-  }
-  return product.optionGroups.map((group) => `${group.label} ${group.options[0]}`).join(' · ')
 }
 
 function getRouteFromHash() {
@@ -237,12 +230,10 @@ function App() {
   const [isCheckingAuth, setIsCheckingAuth] = useState(() => Boolean(getAuthToken()))
   const [authNotice, setAuthNotice] = useState('')
   const [authNoticeType, setAuthNoticeType] = useState('info')
-  const [cartItems, setCartItems] = useState([])
+  const [cart, setCart] = useState(null)
   const [orders, setOrders] = useState([])
   const [addresses, setAddresses] = useState([])
   const [isLoadingCustomerData, setIsLoadingCustomerData] = useState(false)
-  const [promoCode, setPromoCode] = useState('')
-  const [promoDiscountRate, setPromoDiscountRate] = useState(0)
   const [toastMessage, setToastMessage] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [adminSearchQuery, setAdminSearchQuery] = useState('')
@@ -299,14 +290,6 @@ function App() {
     closeUserSubViewRef.current = fn
   }, [])
 
-  const cartSummary = useMemo(() => {
-    const totalQty = cartItems.reduce((sum, item) => sum + item.quantity, 0)
-    const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
-    const shipping = subtotal >= 1000000 || subtotal === 0 ? 0 : 30000
-    const discount = Math.round(subtotal * promoDiscountRate)
-    const total = Math.max(0, subtotal + shipping - discount)
-    return { totalQty, subtotal, shipping, discount, total }
-  }, [cartItems, promoDiscountRate])
 
   useEffect(() => {
     const syncRouteFromUrl = () => {
@@ -355,6 +338,7 @@ function App() {
     getMeApi()
       .then((data) => {
         if (!isMounted) return
+        setIsLoadingCustomerData(true)
         setCurrentUser(normalizeUser(data.user))
       })
       .catch(() => {
@@ -375,7 +359,7 @@ function App() {
   useEffect(() => {
     const handleUnauthorized = () => {
       setCurrentUser(null)
-      setCartItems([])
+      setCart(null)
       setOrders([])
       setAddresses([])
       setAuthNotice('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.')
@@ -394,15 +378,18 @@ function App() {
 
     let isMounted = true
     Promise.all([
-      getCartApi().catch(() => null),
-      getOrdersApi().catch(() => ({ items: [] })),
+      getCartApi(),
+      getOrdersApi(),
       getAddressesApi().catch(() => []),
     ])
       .then(([cartData, ordersData, addressList]) => {
         if (!isMounted) return
-        setCartItems((cartData?.items || []).map(mapCartItemFromApi))
+        setCart(cartData)
         setOrders(ordersData?.items || [])
         setAddresses(addressList || [])
+      })
+      .catch(() => {
+        if (isMounted) showToast("Không tải được dữ liệu tài khoản. Vui lòng tải lại trang.")
       })
       .finally(() => {
         if (!isMounted) return
@@ -412,7 +399,7 @@ function App() {
     return () => {
       isMounted = false
     }
-  }, [currentUser?.id])
+  }, [currentUser?.id, showToast])
 
   const handleEmailCampaignSent = useCallback(() => {
     setEmailSent(true)
@@ -557,11 +544,9 @@ function App() {
     const token = getAuthToken()
     clearAuthToken()
     setCurrentUser(null)
-    setCartItems([])
+    setCart(null)
     setOrders([])
     setAddresses([])
-    setPromoCode('')
-    setPromoDiscountRate(0)
     pushRoute({ ...DEFAULT_ROUTE, page: 'home' })
     showToast('Đã đăng xuất.')
 
@@ -598,156 +583,21 @@ function App() {
     [handleNavigate],
   )
 
-  const handleAddToCart = useCallback(
-    (product, quantity = 1, variantText) => {
-      if (!currentUser) {
-        setAuthNotice('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng.')
-        setAuthNoticeType('info')
-        pushRoute({ ...DEFAULT_ROUTE, page: 'login' })
-        return
-      }
+  const {
+    selectedItems, cartCount, handleSelection, selectionPending,
+    saving, cartItems, cartSummary, promoCode, addProduct, handleApplyPromo, handlePlaceOrder,
+    handleCancelOrder, handleReorder, handleUpdateCartQty, handleRemoveCartItem,
+  } = useShopping({ cart, setCart, setOrders, showToast, loading: isLoadingCustomerData, navigate: handleNavigate })
 
-      const variant = variantText || getDefaultVariant(product)
-      const key = `${product.id}::${variant}`
-
-      setCartItems((prev) => {
-        const existing = prev.find((item) => item.key === key)
-        if (existing) {
-          return prev.map((item) =>
-            item.key === key ? { ...item, quantity: item.quantity + quantity } : item,
-          )
-        }
-        return [
-          ...prev,
-          {
-            key,
-            productId: product.id,
-            brand: product.brand,
-            name: product.name,
-            shortName: product.shortName,
-            price: product.price,
-            image: product.image,
-            variant,
-            quantity,
-          },
-        ]
-      })
-
-      const label = quantity > 1 ? `${quantity} × "${product.shortName}"` : `"${product.shortName}"`
-      showToast(`Đã thêm ${label} vào giỏ`)
-    },
-    [currentUser, pushRoute, showToast],
-  )
-
-  const handleUpdateCartQty = useCallback((itemKey, delta) => {
-    setCartItems((prev) =>
-      prev.map((item) =>
-        item.key === itemKey
-          ? { ...item, quantity: Math.max(1, item.quantity + delta) }
-          : item,
-      ),
-    )
-  }, [])
-
-  const handleRemoveCartItem = useCallback((itemKey) => {
-    setCartItems((prev) => prev.filter((item) => item.key !== itemKey))
-  }, [])
-
-  const handleApplyPromo = useCallback((rawCode) => {
-    const code = (rawCode || '').trim().toUpperCase()
-    if (code === 'GOOD10') {
-      setPromoCode(code)
-      setPromoDiscountRate(0.1)
-      return { ok: true, message: 'Đã áp dụng mã GOOD10 (giảm 10%).' }
+  function handleAddToCart(...args) {
+    if (!currentUser) {
+      setAuthNotice('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng.')
+      setAuthNoticeType('info')
+      pushRoute({ ...DEFAULT_ROUTE, page: 'login' })
+      return
     }
-    setPromoCode('')
-    setPromoDiscountRate(0)
-    return { ok: false, message: 'Mã ưu đãi không hợp lệ. Thử mã GOOD10.' }
-  }, [])
-
-  const handlePlaceOrder = useCallback(
-    (orderCode) => {
-      const newOrder = {
-        id: orderCode,
-        date: '25/12/2026 · Vừa xong',
-        placedAtText: 'Đặt lúc Vừa xong · Ngày 25/12/2026 · Dự kiến giao: 27/12/2026',
-        paymentLabel: 'Đơn hàng mới đặt',
-        paymentMethodShort: 'Thanh toán đơn mới',
-        paymentStatus: 'Chờ xác nhận',
-        carrier: 'Giao Hàng Nhanh (GHN)',
-        recipient: currentUser?.fullName || currentUser?.username || 'Khách hàng',
-        phone: currentUser?.phone || '0905 123 456',
-        address: '120 Nguyễn Văn Linh, P.Nam Dương, Q.Hải Châu, TP.Đà Nẵng',
-        note: 'Đơn hàng mới đặt qua website Goodminton.',
-        status: 'pending',
-        footerNote: `Giao đến: ${currentUser?.username || 'Khách hàng'} · Đà Nẵng`,
-        total: cartSummary.total,
-        subtotal: cartSummary.subtotal,
-        shippingLabel:
-          cartSummary.shipping === 0
-            ? 'Miễn phí'
-            : `${cartSummary.shipping.toLocaleString('vi-VN')}₫`,
-        estimatedDelivery: 'Dự kiến giao: 27/12/2026',
-        detailButtonLabel: 'Xem chi tiết',
-        timeline: [
-          { icon: 'check_circle', label: 'Đã đặt hàng', sub: '25/12 · Vừa xong', done: true },
-          { icon: 'inventory_2', label: 'Xác nhận & đóng gói', sub: 'Đang chờ xử lý', done: false },
-          { icon: 'local_shipping', label: 'Đang vận chuyển', sub: 'Chưa bàn giao', done: false },
-          { icon: 'task_alt', label: 'Giao thành công', sub: 'Dự kiến 27/12', done: false },
-        ],
-        items: cartItems.map((item) => ({
-          productId: item.productId,
-          name: item.name,
-          variant: item.variant,
-          unitPrice: item.price,
-          price: item.price * item.quantity,
-          quantity: item.quantity,
-          image: item.image,
-        })),
-      }
-      setOrders((prev) => [newOrder, ...prev])
-      setCartItems([])
-      setPromoCode('')
-      setPromoDiscountRate(0)
-      showToast(`Đặt hàng thành công (#${orderCode})`)
-    },
-    [cartItems, cartSummary, currentUser, showToast],
-  )
-
-  const handleCancelOrder = useCallback(
-    (orderId) => {
-      setOrders((prev) =>
-        prev.map((order) =>
-          order.id === orderId
-            ? { ...order, status: 'cancelled', footerNote: 'Lý do hủy: Khách hàng hủy đơn' }
-            : order,
-        ),
-      )
-      showToast(`Đã hủy đơn hàng #${orderId}`)
-    },
-    [showToast],
-  )
-
-  const handleReorder = useCallback(
-    (order) => {
-      order.items.forEach((orderItem) => {
-        handleAddToCart(
-          {
-            id: orderItem.productId || orderItem.id,
-            brand: '',
-            name: orderItem.name,
-            shortName: orderItem.name,
-            price: orderItem.unitPrice || orderItem.price,
-            image: orderItem.image,
-          },
-          orderItem.quantity || 1,
-          orderItem.variant,
-        )
-      })
-      handleNavigate('cart')
-    },
-    [handleAddToCart, handleNavigate],
-  )
+    return addProduct(...args)
+  }
 
   const handleSearchSubmit = useCallback(() => {
     if (route.page === 'home') {
@@ -878,7 +728,7 @@ function App() {
     return (
       <CustomerLayout
         activePage="home"
-        cartCount={currentUser ? cartSummary.totalQty : 0}
+        cartCount={currentUser ? cartCount : 0}
         toastMessage={toastMessage || 'Bạn không có quyền truy cập trang quản trị.'}
         searchQuery={searchQuery}
         currentUser={currentUser}
@@ -1277,7 +1127,7 @@ function App() {
   return (
     <CustomerLayout
       activePage={headerActivePage}
-      cartCount={currentUser ? cartSummary.totalQty : 0}
+      cartCount={currentUser ? cartCount : 0}
       toastMessage={toastMessage}
       searchQuery={searchQuery}
       currentUser={currentUser}
@@ -1322,6 +1172,11 @@ function App() {
 
       {route.page === 'cart' && (
         <CartPage
+          selectionPending={selectionPending}
+          cartCount={cartCount}
+          onSelection={handleSelection}
+          selectedItems={selectedItems}
+          saving={saving}
           cartItems={cartItems}
           subtotal={cartSummary.subtotal}
           shipping={cartSummary.shipping}
@@ -1339,7 +1194,8 @@ function App() {
 
       {route.page === 'checkout' && (
         <CheckoutPage
-          cartItems={cartItems}
+          saving={saving || selectionPending}
+          cartItems={selectedItems}
           subtotal={cartSummary.subtotal}
           shipping={cartSummary.shipping}
           discount={cartSummary.discount}

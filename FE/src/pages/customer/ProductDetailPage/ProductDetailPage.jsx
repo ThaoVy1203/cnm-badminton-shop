@@ -82,7 +82,7 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
           !selectedOptions[sizeGroupKey] ||
           variant.size?.value === selectedOptions[sizeGroupKey]
         return colorOk && sizeOk
-      }) || product.variants[0]
+      }) || null
     )
   }, [product, selectedOptions])
 
@@ -119,10 +119,12 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
 
   const activeImage = product.gallery[selectedImageIndex] || product.gallery[0]
   const savings = product.originalPrice ? product.originalPrice - product.price : 0
-  const variantStock = matchedVariant ? matchedVariant.stock_quantity : product.totalStock
+  const variantStock = matchedVariant ? matchedVariant.stock_quantity : 0
   const stockDisplay = variantStock > 0 ? `Còn hàng (${variantStock})` : 'Tạm hết hàng'
 
   const handleSelectOption = (groupId, value) => {
+    setQuantity(1)
+    setShowAddedFeedback(false)
     setSelectedOptions((prev) => ({ ...prev, [groupId]: value }))
   }
 
@@ -130,15 +132,10 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
     setQuantity((prev) => Math.max(1, prev + delta))
   }
 
-  const handleAdd = () => {
-    const variantText =
-      matchedVariant?.label ||
-      product.optionGroups
-        .map((group) => `${group.label} ${selectedOptions[group.id]}`)
-        .join(' · ') ||
-      'Tiêu chuẩn'
-    onAddToCart?.(product, quantity, variantText)
-    setShowAddedFeedback(true)
+  const handleAdd = async () => {
+    if (matchedVariant && await onAddToCart?.(product, quantity, matchedVariant)) {
+      setShowAddedFeedback(true)
+    }
   }
 
   return (
@@ -264,6 +261,7 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
                   type="button"
                   aria-label="Tăng số lượng"
                   className="qty-control__btn"
+                  disabled={quantity >= variantStock}
                   onClick={() => handleUpdateQty(1)}
                 >
                   <span className="material-symbols-outlined" aria-hidden="true">

@@ -3,6 +3,7 @@ import { formatPrice } from '../../../data/products'
 import './CheckoutPage.css'
 
 function CheckoutPage({
+  saving,
   cartItems,
   subtotal,
   shipping,
@@ -31,21 +32,20 @@ function CheckoutPage({
     setFormOverrides((prev) => ({ ...prev, [field]: event.target.value }))
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    if (cartItems.length === 0 && !orderSubmitted) return
-
-    const orderCode = 'GM-20261225'
+    if (!cartItems.length || orderSubmitted || saving) return
+    const order = await onPlaceOrder(formData, paymentMethod)
+    if (!order) return
     setOrderSubmitted({
-      code: orderCode,
+      code: order.id,
       items: cartItems,
-      subtotal,
-      shipping,
-      discount,
-      total,
+      subtotal: order.subtotal,
+      shipping: order.shippingFee,
+      discount: order.discountAmount,
+      total: order.total,
       totalQty,
     })
-    onPlaceOrder?.(orderCode)
 
     requestAnimationFrame(() => {
       successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -80,14 +80,14 @@ function CheckoutPage({
               </div>
             </div>
             <a
-              href="#/home"
+              href="#/orders"
               className="checkout-success__btn"
               onClick={(event) => {
                 event.preventDefault()
-                onNavigate?.('home')
+                onNavigate?.('orders')
               }}
             >
-              Về trang chủ
+              Xem đơn hàng
             </a>
           </div>
         )}
@@ -201,13 +201,14 @@ function CheckoutPage({
                     type="radio"
                     name="payment-method"
                     value="stripe"
+                    disabled
                     checked={paymentMethod === 'stripe'}
                     onChange={() => setPaymentMethod('stripe')}
                   />
                   <div>
                     <p className="payment-option__title">Thẻ quốc tế (Visa / Mastercard)</p>
                     <p className="payment-option__desc">
-                      Thanh toán trực tuyến bảo mật qua cổng Stripe.
+                      Stripe chưa khả dụng. Vui lòng chọn COD.
                     </p>
                   </div>
                 </label>
@@ -272,9 +273,9 @@ function CheckoutPage({
             <button
               type="submit"
               className="checkout-submit-btn"
-              disabled={cartItems.length === 0 || Boolean(orderSubmitted)}
+              disabled={saving || cartItems.length === 0 || Boolean(orderSubmitted)}
             >
-              {orderSubmitted ? 'Đã đặt hàng' : 'Đặt hàng ngay'}
+              {saving ? 'Đang xử lý…' : orderSubmitted ? 'Đã đặt hàng' : 'Đặt hàng ngay'}
             </button>
 
             <a

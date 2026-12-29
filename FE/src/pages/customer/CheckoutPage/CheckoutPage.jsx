@@ -25,31 +25,60 @@ function CheckoutPage({
   }
   const [paymentMethod, setPaymentMethod] = useState('cod')
   const [orderSubmitted, setOrderSubmitted] = useState(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
   const successRef = useRef(null)
 
   const handleFieldChange = (field) => (event) => {
     setFormOverrides((prev) => ({ ...prev, [field]: event.target.value }))
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    if (cartItems.length === 0 && !orderSubmitted) return
+    if ((cartItems.length === 0 && !orderSubmitted) || isSubmitting) return
 
-    const orderCode = 'GM-20261225'
-    setOrderSubmitted({
-      code: orderCode,
-      items: cartItems,
-      subtotal,
-      shipping,
-      discount,
-      total,
-      totalQty,
-    })
-    onPlaceOrder?.(orderCode)
+    setSubmitError('')
+    setIsSubmitting(true)
 
-    requestAnimationFrame(() => {
-      successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    })
+    const snapshotItems = [...cartItems]
+    const snapshotSubtotal = subtotal
+    const snapshotShipping = shipping
+    const snapshotDiscount = discount
+    const snapshotTotal = total
+    const snapshotQty = totalQty
+
+    try {
+      const result = await onPlaceOrder?.({
+        recipientName: formData.name.trim(),
+        recipientPhone: formData.phone.trim(),
+        recipientEmail: formData.email.trim(),
+        shippingAddress: formData.address.trim(),
+        paymentMethod,
+        customerNote: formData.note.trim(),
+      })
+
+      if (result?.ok === false) {
+        setSubmitError(result.message || 'Không thể đặt hàng. Vui lòng thử lại.')
+        return
+      }
+
+      const createdOrder = result?.order
+      setOrderSubmitted({
+        code: createdOrder?.id || 'GM-NEW',
+        items: createdOrder?.items || snapshotItems,
+        subtotal: createdOrder?.subtotal ?? snapshotSubtotal,
+        shipping: createdOrder?.shippingFee ?? snapshotShipping,
+        discount: createdOrder?.discountAmount ?? snapshotDiscount,
+        total: createdOrder?.total ?? snapshotTotal,
+        totalQty: snapshotQty,
+      })
+
+      requestAnimationFrame(() => {
+        successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const displayItems = orderSubmitted ? orderSubmitted.items : cartItems
@@ -269,12 +298,22 @@ function CheckoutPage({
               </div>
             </div>
 
+            {submitError && (
+              <p className="checkout-empty-note" style={{ color: '#c62828', marginBottom: '12px' }} role="alert">
+                {submitError}
+              </p>
+            )}
+
             <button
               type="submit"
               className="checkout-submit-btn"
-              disabled={cartItems.length === 0 || Boolean(orderSubmitted)}
+              disabled={cartItems.length === 0 || Boolean(orderSubmitted) || isSubmitting}
             >
-              {orderSubmitted ? 'Đã đặt hàng' : 'Đặt hàng ngay'}
+              {isSubmitting
+                ? 'Đang xử lý...'
+                : orderSubmitted
+                  ? 'Đã đặt hàng'
+                  : 'Đặt hàng ngay'}
             </button>
 
             <a

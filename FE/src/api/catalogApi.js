@@ -1,8 +1,11 @@
-import api from './axios'
+import api, { resolveAssetUrl } from './axios'
 
 export async function getCategoriesApi() {
   const { data } = await api.get('/categories')
-  return data.data || []
+  return (data.data || []).map((cat) => ({
+    ...cat,
+    image_url: resolveAssetUrl(cat.image_url),
+  }))
 }
 
 export async function getBrandsApi() {
@@ -15,6 +18,7 @@ export async function getProductsApi(params = {}) {
   return {
     items: data.data || [],
     total: data.meta?.total ?? (data.data?.length || 0),
+    meta: data.meta || {},
   }
 }
 
@@ -30,6 +34,8 @@ export function mapProductFromApi(apiProduct) {
     apiProduct.discount_percent && apiProduct.discount_percent > 0
       ? { text: `-${apiProduct.discount_percent}%`, variant: 'discount' }
       : null
+
+  const primaryImage = resolveAssetUrl(apiProduct.primary_image) || '/images/Products/racket.jpeg'
 
   return {
     id: apiProduct.id,
@@ -53,7 +59,7 @@ export function mapProductFromApi(apiProduct) {
     stockLabel: apiProduct.in_stock ? `Còn hàng (${apiProduct.total_stock})` : 'Hết hàng',
     badge,
     isSale: Boolean(apiProduct.is_sale),
-    image: apiProduct.primary_image || '/images/Products/racket.jpeg',
+    image: primaryImage,
     alt: apiProduct.primary_image_alt || apiProduct.name,
     description: apiProduct.description || '',
     warrantyMonths: apiProduct.warranty_months ?? null,
@@ -63,17 +69,18 @@ export function mapProductFromApi(apiProduct) {
     highlightSummary: apiProduct.highlight_summary || '',
     highlights: apiProduct.highlights || [],
     specs: apiProduct.specs || [],
-    gallery: Array.isArray(apiProduct.images) && apiProduct.images.length > 0
-      ? apiProduct.images.map((img) => ({
-          src: img.image_url,
-          alt: img.alt_text || apiProduct.name,
-        }))
-      : [
-          {
-            src: apiProduct.primary_image || '/images/Products/racket.jpeg',
-            alt: apiProduct.primary_image_alt || apiProduct.name,
-          },
-        ],
+    gallery:
+      Array.isArray(apiProduct.images) && apiProduct.images.length > 0
+        ? apiProduct.images.map((img) => ({
+            src: resolveAssetUrl(img.image_url) || primaryImage,
+            alt: img.alt_text || apiProduct.name,
+          }))
+        : [
+            {
+              src: primaryImage,
+              alt: apiProduct.primary_image_alt || apiProduct.name,
+            },
+          ],
     variants: apiProduct.variants || [],
     relatedProducts: (apiProduct.related_products || []).map(mapProductFromApi),
   }

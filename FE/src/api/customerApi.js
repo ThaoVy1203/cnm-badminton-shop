@@ -1,4 +1,4 @@
-import api from './axios'
+import api, { resolveAssetUrl } from './axios'
 
 const TIMELINE_META = {
   placed: { icon: 'check_circle', label: 'Đã đặt hàng', pendingSub: 'Chờ ghi nhận' },
@@ -51,6 +51,39 @@ export async function getCartApi() {
   return data.data
 }
 
+export async function addCartItemApi({ productVariantId, quantity = 1 }) {
+  const { data } = await api.post('/cart/items', {
+    product_variant_id: productVariantId,
+    quantity,
+  })
+  return data
+}
+
+export async function updateCartItemApi(cartItemId, quantity) {
+  const { data } = await api.patch(`/cart/items/${encodeURIComponent(cartItemId)}`, {
+    quantity,
+  })
+  return data
+}
+
+export async function removeCartItemApi(cartItemId) {
+  const { data } = await api.delete(`/cart/items/${encodeURIComponent(cartItemId)}`)
+  return data
+}
+
+export async function clearCartApi() {
+  const { data } = await api.delete('/cart')
+  return data
+}
+
+export async function applyCouponApi({ code, subtotal }) {
+  const { data } = await api.post('/coupons/apply', {
+    code,
+    subtotal,
+  })
+  return data
+}
+
 export async function getOrdersApi(params = {}) {
   const { data } = await api.get('/orders', { params })
   return {
@@ -64,19 +97,99 @@ export async function getOrderDetailApi(idOrCode) {
   return mapOrderFromApi(data.data)
 }
 
-export async function getAddressesApi() {
-  const { data } = await api.get('/addresses')
-  return (data.data || []).map((addr) => ({
+export async function createOrderApi({
+  recipientName,
+  recipientPhone,
+  recipientEmail,
+  shippingAddress,
+  paymentMethod,
+  couponCode,
+  customerNote,
+  items,
+}) {
+  const { data } = await api.post('/orders', {
+    recipient_name: recipientName,
+    recipient_phone: recipientPhone,
+    recipient_email: recipientEmail,
+    shipping_address: shippingAddress,
+    payment_method: paymentMethod,
+    coupon_code: couponCode || undefined,
+    customer_note: customerNote || undefined,
+    items: items || undefined,
+  })
+  return {
+    message: data.message,
+    order: mapOrderFromApi(data.data),
+  }
+}
+
+export async function cancelOrderApi(idOrCode, cancelReason = '') {
+  const { data } = await api.post(`/orders/${encodeURIComponent(idOrCode)}/cancel`, {
+    cancel_reason: cancelReason || undefined,
+  })
+  return {
+    message: data.message,
+    order: mapOrderFromApi(data.data),
+  }
+}
+
+function mapAddressFromApi(addr) {
+  return {
     id: addr.id,
     recipient: addr.recipient_name,
     phone: addr.phone,
     detail: addr.address_detail,
     isDefault: Boolean(addr.is_default),
-  }))
+  }
+}
+
+export async function getAddressesApi() {
+  const { data } = await api.get('/addresses')
+  return (data.data || []).map(mapAddressFromApi)
+}
+
+export async function createAddressApi({ recipientName, phone, addressDetail, isDefault = false }) {
+  const { data } = await api.post('/addresses', {
+    recipient_name: recipientName,
+    phone,
+    address_detail: addressDetail,
+    is_default: isDefault,
+  })
+  return {
+    message: data.message,
+    address: mapAddressFromApi(data.data),
+  }
+}
+
+export async function updateAddressApi(id, { recipientName, phone, addressDetail, isDefault }) {
+  const { data } = await api.put(`/addresses/${encodeURIComponent(id)}`, {
+    recipient_name: recipientName,
+    phone,
+    address_detail: addressDetail,
+    is_default: isDefault,
+  })
+  return {
+    message: data.message,
+    address: mapAddressFromApi(data.data),
+  }
+}
+
+export async function deleteAddressApi(id) {
+  const { data } = await api.delete(`/addresses/${encodeURIComponent(id)}`)
+  return data
+}
+
+export async function setDefaultAddressApi(id) {
+  const { data } = await api.patch(`/addresses/${encodeURIComponent(id)}/default`)
+  return {
+    message: data.message,
+    address: mapAddressFromApi(data.data),
+  }
 }
 
 export function mapCartItemFromApi(item) {
   return {
+    id: item.id,
     key: item.key || `variant-${item.product_variant_id}`,
     productVariantId: item.product_variant_id,
     productId: item.product_id,
@@ -84,7 +197,7 @@ export function mapCartItemFromApi(item) {
     name: item.name,
     shortName: item.name,
     price: Number(item.unit_price ?? 0),
-    image: item.image_url || '/images/Products/racket.jpeg',
+    image: resolveAssetUrl(item.image_url) || '/images/Products/racket.jpeg',
     variant: item.variant_label || 'Tiêu chuẩn',
     quantity: Number(item.quantity ?? 1),
     stockQuantity: Number(item.stock_quantity ?? 0),
@@ -174,7 +287,7 @@ export function mapOrderFromApi(order) {
       unitPrice: Number(item.unit_price ?? 0),
       price: Number(item.line_total ?? 0),
       quantity: Number(item.quantity ?? 1),
-      image: item.product_image || '/images/Products/racket.jpeg',
+      image: resolveAssetUrl(item.product_image) || '/images/Products/racket.jpeg',
     })),
   }
 }

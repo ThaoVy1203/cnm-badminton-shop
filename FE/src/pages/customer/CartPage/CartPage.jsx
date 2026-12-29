@@ -18,12 +18,19 @@ function CartPage({
 }) {
   const [promoInput, setPromoInput] = useState(promoCode || '')
   const [promoMessage, setPromoMessage] = useState('')
+  const [isApplyingPromo, setIsApplyingPromo] = useState(false)
 
-  const handleApplyPromo = (event) => {
+  const handleApplyPromo = async (event) => {
     event.preventDefault()
-    const result = onApplyPromo?.(promoInput)
-    if (result?.message) {
-      setPromoMessage(result.message)
+    if (isApplyingPromo) return
+    setIsApplyingPromo(true)
+    try {
+      const result = await onApplyPromo?.(promoInput)
+      if (result?.message) {
+        setPromoMessage(result.message)
+      }
+    } finally {
+      setIsApplyingPromo(false)
     }
   }
 
@@ -168,8 +175,8 @@ function CartPage({
                   onChange={(event) => setPromoInput(event.target.value)}
                   className="cart-promo__input"
                 />
-                <button type="submit" className="cart-promo__btn">
-                  Áp dụng
+                <button type="submit" className="cart-promo__btn" disabled={isApplyingPromo}>
+                  {isApplyingPromo ? 'Đang kiểm tra...' : 'Áp dụng'}
                 </button>
               </div>
               {promoMessage && <p className="cart-promo__feedback">{promoMessage}</p>}

@@ -7,6 +7,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Support\PaginatesCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -14,6 +15,8 @@ use Illuminate\Support\Str;
 
 class CatalogController extends Controller
 {
+    use PaginatesCollection;
+
     /**
      * List visible categories with their visible subcategories and active product counts.
      */
@@ -182,14 +185,24 @@ class CatalogController extends Controller
 
         $limit = $request->query('limit');
         if (is_numeric($limit) && (int) $limit > 0) {
-            $products = $products->take((int) $limit);
+            $limited = $products->take((int) $limit)->values();
+
+            return response()->json([
+                'data' => $limited->map(fn (Product $product): array => $this->formatProductSummary($product))->all(),
+                'meta' => [
+                    'current_page' => 1,
+                    'last_page' => 1,
+                    'per_page' => $limited->count(),
+                    'total' => $products->count(),
+                ],
+            ]);
         }
 
+        $paginated = $this->paginateCollection($products, $request, 12);
+
         return response()->json([
-            'data' => $products->values()->map(fn (Product $product): array => $this->formatProductSummary($product))->all(),
-            'meta' => [
-                'total' => $products->count(),
-            ],
+            'data' => $paginated['items']->map(fn (Product $product): array => $this->formatProductSummary($product))->all(),
+            'meta' => $paginated['meta'],
         ]);
     }
 

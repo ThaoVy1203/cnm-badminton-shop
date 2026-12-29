@@ -5,13 +5,67 @@ const SOCIAL_PROVIDER_LABELS = {
   facebook: 'Facebook',
 }
 
+export async function registerApi({
+  name,
+  username,
+  email,
+  gender = 'male',
+  password,
+  passwordConfirmation,
+}) {
+  const { data } = await api.post('/register', {
+    name,
+    username,
+    email,
+    gender,
+    password,
+    password_confirmation: passwordConfirmation,
+  })
+  return data
+}
+
 export async function loginApi({ login, password }) {
   const { data } = await api.post('/login', { login, password })
   return data
 }
 
+export async function forgotPasswordApi(email) {
+  const { data } = await api.post('/forgot-password', { email })
+  return data
+}
+
+export async function resetPasswordApi({ email, otp, password, passwordConfirmation }) {
+  const { data } = await api.post('/reset-password', {
+    email,
+    otp,
+    password,
+    password_confirmation: passwordConfirmation,
+  })
+  return data
+}
+
 export async function getMeApi() {
   const { data } = await api.get('/me')
+  return data
+}
+
+export async function updateMeApi({ name, phone, email, dob, gender }) {
+  const { data } = await api.put('/me', {
+    name,
+    phone,
+    email,
+    dob,
+    gender,
+  })
+  return data
+}
+
+export async function updatePasswordApi({ currentPassword, password, passwordConfirmation }) {
+  const { data } = await api.put('/me/password', {
+    current_password: currentPassword || undefined,
+    password,
+    password_confirmation: passwordConfirmation,
+  })
   return data
 }
 

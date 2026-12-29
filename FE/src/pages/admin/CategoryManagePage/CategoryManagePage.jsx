@@ -1,5 +1,15 @@
-import { useEffect, useState } from 'react'
-import { getAdminCategoriesApi } from '../../../api/adminApi'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  createAdminCategoryApi,
+  createAdminSubcategoryApi,
+  deleteAdminCategoryApi,
+  deleteAdminSubcategoryApi,
+  getAdminCategoriesApi,
+  toggleAdminCategoryVisibilityApi,
+  updateAdminCategoryApi,
+  updateAdminSubcategoryApi,
+} from '../../../api/adminApi'
+import { resolveAssetUrl } from '../../../api/axios'
 import './CategoryManagePage.css'
 
 const WARRANTY_OPTIONS = [
@@ -19,7 +29,7 @@ function mapAdminCategory(cat, index) {
     productCount: Number(cat.products_count ?? 0),
     displayOrder: index + 1,
     visible: Boolean(cat.is_visible),
-    image: cat.image_url || '/images/Categories/racket.jpeg',
+    image: resolveAssetUrl(cat.image_url) || '/images/Categories/racket.jpeg',
     imageName: cat.image_name || 'category.jpeg',
     alt: cat.name,
     warranty,
@@ -29,16 +39,6 @@ function mapAdminCategory(cat, index) {
     description: cat.description || '',
     subcategories: cat.subcategories || [],
   }
-}
-
-function toSlug(value) {
-  return value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
 }
 
 function parseCategorySubPath(adminSubPath) {
@@ -60,6 +60,7 @@ function buildEditForm(category) {
     visible: category.visible,
     image: category.image,
     imageName: category.imageName,
+    imageFile: null,
     description: category.description,
     displayAreas: category.displayAreas,
   }
@@ -74,6 +75,7 @@ function buildCreateForm(nextNumber) {
     visible: true,
     image: '/images/Categories/racket.jpeg',
     imageName: 'racket.jpeg',
+    imageFile: null,
     description: '',
     displayAreas: 'Menu chính, Trang chủ, Bộ lọc cửa hàng',
   }
@@ -88,7 +90,28 @@ function CategoryManagePage({
 }) {
   const [categories, setCategories] = useState([])
   const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
   const [formState, setFormState] = useState(null)
+  const [newSubName, setNewSubName] = useState('')
+  const [feedback, setFeedback] = useState('')
+  const timerRef = useRef(null)
+
+  const showFeedback = (msg) => {
+    setFeedback(msg)
+    if (timerRef.current) clearTimeout(timerRef.current)
+    timerRef.current = setTimeout(() => setFeedback(''), 3000)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current)
+    }
+  }, [])
+
+  const fetchCategories = useCallback(async () => {
+    const list = await getAdminCategoriesApi()
+    setCategories(list.map(mapAdminCategory))
+  }, [])
 
   useEffect(() => {
     let isMounted = true
@@ -105,7 +128,6 @@ function CategoryManagePage({
         if (!isMounted) return
         setIsLoading(false)
       })
-
     return () => {
       isMounted = false
     }
@@ -159,14 +181,24 @@ function CategoryManagePage({
     return () => registerOpenModal?.(null)
   })
 
-  const handleToggleVisible = (id) => {
-    setCategories((prev) =>
-      prev.map((cat) => (cat.id === id ? { ...cat, visible: !cat.visible } : cat)),
-    )
+  const handleToggleVisible = async (cat) => {
+    try {
+      const res = await toggleAdminCategoryVisibilityApi(cat.id, !cat.visible)
+      await fetchCategories()
+      showFeedback(res.message || 'Đã cập nhật trạng thái hiển thị.')
+    } catch (error) {
+      showFeedback(error.response?.data?.message || 'Không thể cập nhật trạng thái.')
+    }
   }
 
-  const handleDeleteCategory = (id) => {
-    setCategories((prev) => prev.filter((cat) => cat.id !== id))
+  const handleDeleteCategory = async (id) => {
+    try {
+      const res = await deleteAdminCategoryApi(id)
+      await fetchCategories()
+      showFeedback(res.message || 'Đã xóa danh mục.')
+    } catch (error) {
+      showFeedback(error.response?.data?.message || 'Không thể xóa danh mục.')
+    }
   }
 
   const handleImageUpload = (event) => {
@@ -174,71 +206,85 @@ function CategoryManagePage({
     if (!file) return
     const previewUrl = URL.createObjectURL(file)
     setFormState((prev) => ({
-      ...prev,
+      ...(prev ?? resolvedFormState),
       image: previewUrl,
       imageName: file.name,
+      imageFile: file,
     }))
   }
 
-  const handleSaveForm = (event) => {
+  const handleSaveForm = async (event) => {
     event.preventDefault()
-    if (!resolvedFormState || !subView) return
+    if (!resolvedFormState || !subView || isSaving) return
 
-    const cleanName = resolvedFormState.name.trim() || 'Danh mục mới'
-    const cleanCode =
-      resolvedFormState.code.trim() || `#CAT-00${categories.length + 1}`
-    const parsedOrder = Math.max(
-      1,
-      Number.parseInt(resolvedFormState.displayOrder, 10) || 1,
-    )
-    const cleanAreas =
-      resolvedFormState.displayAreas.trim() ||
-      'Menu chính, Trang chủ, Bộ lọc cửa hàng'
-
-    if (subView.mode === 'edit' && activeCategory) {
-      setCategories((prev) =>
-        prev.map((cat) =>
-          cat.id === activeCategory.id
-            ? {
-                ...cat,
-                code: cleanCode,
-                name: cleanName,
-                slug: toSlug(cleanName) || cat.slug,
-                warranty: resolvedFormState.warranty,
-                displayOrder: parsedOrder,
-                visible: resolvedFormState.visible,
-                image: resolvedFormState.image,
-                imageName: resolvedFormState.imageName,
-                alt: cleanName,
-                description: resolvedFormState.description.trim(),
-                displayAreas: cleanAreas,
-                performanceSummary: `${cleanAreas} · ${cat.productCount} sản phẩm đang quản lý`,
-              }
-            : cat,
-        ),
-      )
-      openDetailView(activeCategory)
-    } else if (subView.mode === 'create') {
-      const newCategory = {
-        id: Date.now(),
-        code: cleanCode,
-        name: cleanName,
-        slug: toSlug(cleanName) || `danh-muc-${categories.length + 1}`,
-        productCount: 0,
-        displayOrder: parsedOrder,
-        visible: resolvedFormState.visible,
-        image: resolvedFormState.image,
-        imageName: resolvedFormState.imageName,
-        alt: cleanName,
-        warranty: resolvedFormState.warranty,
-        displayAreas: cleanAreas,
-        description:
-          resolvedFormState.description.trim() ||
-          `Danh mục sản phẩm ${cleanName} thuộc hệ thống cửa hàng Goodminton.`,
-        performanceSummary: `${cleanAreas} · 0 sản phẩm đang quản lý`,
+    setIsSaving(true)
+    try {
+      const formData = new FormData()
+      formData.append('name', resolvedFormState.name.trim())
+      formData.append('description', resolvedFormState.description.trim())
+      formData.append('is_visible', resolvedFormState.visible ? '1' : '0')
+      if (resolvedFormState.imageFile) {
+        formData.append('image', resolvedFormState.imageFile)
+      } else if (subView.mode === 'create' && resolvedFormState.image) {
+        formData.append('image_url', resolvedFormState.image)
       }
-      setCategories((prev) => [...prev, newCategory])
-      closeSubView()
+
+      if (subView.mode === 'edit' && activeCategory) {
+        const res = await updateAdminCategoryApi(activeCategory.id, formData)
+        await fetchCategories()
+        showFeedback(res.message || 'Đã cập nhật danh mục.')
+        openDetailView(activeCategory)
+      } else if (subView.mode === 'create') {
+        const res = await createAdminCategoryApi(formData)
+        await fetchCategories()
+        showFeedback(res.message || 'Đã thêm danh mục mới.')
+        closeSubView()
+      }
+    } catch (error) {
+      const validationErrors = error.response?.data?.errors
+      const firstError = validationErrors ? Object.values(validationErrors).flat()[0] : null
+      showFeedback(firstError || error.response?.data?.message || 'Không thể lưu danh mục.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleAddSubcategory = async (event) => {
+    event.preventDefault()
+    if (!activeCategory || !newSubName.trim()) return
+    try {
+      const res = await createAdminSubcategoryApi(activeCategory.id, {
+        name: newSubName.trim(),
+        is_visible: true,
+      })
+      setNewSubName('')
+      await fetchCategories()
+      showFeedback(res.message || 'Đã thêm danh mục con.')
+    } catch (error) {
+      showFeedback(error.response?.data?.message || 'Không thể thêm danh mục con.')
+    }
+  }
+
+  const handleToggleSubcategory = async (sub) => {
+    try {
+      const res = await updateAdminSubcategoryApi(sub.id, {
+        name: sub.name,
+        is_visible: !sub.is_visible,
+      })
+      await fetchCategories()
+      showFeedback(res.message || 'Đã cập nhật danh mục con.')
+    } catch (error) {
+      showFeedback(error.response?.data?.message || 'Không thể cập nhật danh mục con.')
+    }
+  }
+
+  const handleDeleteSubcategory = async (subId) => {
+    try {
+      const res = await deleteAdminSubcategoryApi(subId)
+      await fetchCategories()
+      showFeedback(res.message || 'Đã xóa danh mục con.')
+    } catch (error) {
+      showFeedback(error.response?.data?.message || 'Không thể xóa danh mục con.')
     }
   }
 
@@ -272,15 +318,11 @@ function CategoryManagePage({
             <div className="cat-inner-card">
               <div className="cat-detail-grid-2">
                 <label className="cat-detail-field">
-                  <span className="cat-detail-label">MÃ DANH MỤC *</span>
+                  <span className="cat-detail-label">MÃ DANH MỤC</span>
                   <input
                     type="text"
-                    required
+                    readOnly
                     value={currentForm.code}
-                    onChange={(event) =>
-                      setFormState({ ...currentForm, code: event.target.value })
-                    }
-                    placeholder="VD: #CAT-005"
                     className="cat-form-control is-mono"
                   />
                 </label>
@@ -352,23 +394,28 @@ function CategoryManagePage({
             </div>
 
             <div className="cat-upload-dropzone">
-              <span className="material-symbols-outlined cat-upload-icon" aria-hidden="true">
-                upload
-              </span>
+              {currentForm.image && (
+                <img
+                  src={currentForm.image}
+                  alt={currentForm.name || 'Preview'}
+                  className="cat-image-preview"
+                  style={{ marginBottom: '8px' }}
+                />
+              )}
 
               <p className="cat-upload-prompt">
-                Kéo thả ảnh vào đây hoặc{' '}
+                {currentForm.imageName ? `Đã chọn: ${currentForm.imageName} · ` : ''}
                 <label className="cat-upload-trigger">
                   chọn file
                   <input
                     type="file"
-                    accept="image/png,image/jpeg,image/jpg"
+                    accept="image/png,image/jpeg,image/webp"
                     onChange={handleImageUpload}
                     hidden
                   />
                 </label>
               </p>
-              <p className="cat-upload-hint">PNG, JPG, JPEG (tối đa 5MB mỗi ảnh)</p>
+              <p className="cat-upload-hint">PNG, JPG, WEBP (tối đa 4MB mỗi ảnh)</p>
             </div>
           </section>
 
@@ -383,7 +430,7 @@ function CategoryManagePage({
                   CHÍNH SÁCH BẢO HÀNH &amp; THỨ TỰ
                 </h2>
                 <p className="cat-section-subtitle">
-                  Cấu hình thời hạn bảo hành và thứ tự ưu tiên
+                  Cấu hình thời hạn bảo hành tham chiếu và thứ tự hiển thị
                 </p>
               </div>
             </div>
@@ -423,39 +470,6 @@ function CategoryManagePage({
               </label>
             </div>
           </section>
-
-          {/* Section 4: Vị trí hiển thị */}
-          <section className="cat-section-card" aria-labelledby="cat-form-areas">
-            <div className="cat-section-head">
-              <span className="cat-section-icon" aria-hidden="true">
-                <span className="material-symbols-outlined">visibility</span>
-              </span>
-              <div>
-                <h2 id="cat-form-areas" className="cat-section-title">
-                  VỊ TRÍ HIỂN THỊ
-                </h2>
-                <p className="cat-section-subtitle">
-                  Chọn các khu vực hiển thị danh mục trên cửa hàng
-                </p>
-              </div>
-            </div>
-
-            <label className="cat-detail-field">
-              <span className="cat-detail-label">KHU VỰC HIỂN THỊ</span>
-              <input
-                type="text"
-                value={currentForm.displayAreas}
-                onChange={(event) =>
-                  setFormState({
-                    ...currentForm,
-                    displayAreas: event.target.value,
-                  })
-                }
-                placeholder="VD: Menu chính, Trang chủ, Bộ lọc cửa hàng"
-                className="cat-form-control"
-              />
-            </label>
-          </section>
         </form>
 
         <div className="cat-detail-footer">
@@ -473,13 +487,24 @@ function CategoryManagePage({
             Hủy
           </button>
 
-          <button type="submit" form="cat-upsert-form" className="cat-footer-primary-btn">
+          <button
+            type="submit"
+            form="cat-upsert-form"
+            className="cat-footer-primary-btn"
+            disabled={isSaving}
+          >
             <span className="material-symbols-outlined" aria-hidden="true">
               save
             </span>
-            <span>Lưu danh mục</span>
+            <span>{isSaving ? 'Đang lưu...' : 'Lưu danh mục'}</span>
           </button>
         </div>
+
+        {feedback && (
+          <div role="status" className="prod-toast">
+            {feedback}
+          </div>
+        )}
       </div>
     )
   }
@@ -538,13 +563,110 @@ function CategoryManagePage({
               <div className="cat-detail-field">
                 <span className="cat-detail-label">MÔ TẢ DANH MỤC</span>
                 <div className="cat-detail-value is-multiline">
-                  {activeCategory.description}
+                  {activeCategory.description || '—'}
                 </div>
               </div>
             </div>
           </section>
 
-          {/* Section 2: Hình ảnh danh mục */}
+          {/* Section 2: Danh mục con (Subcategories CRUD) */}
+          <section className="cat-section-card" aria-labelledby="cat-sec-subs">
+            <div className="cat-section-head">
+              <span className="cat-section-icon" aria-hidden="true">
+                <span className="material-symbols-outlined">account_tree</span>
+              </span>
+              <div>
+                <h2 id="cat-sec-subs" className="cat-section-title">
+                  DANH MỤC CON ({activeCategory.subcategories.length})
+                </h2>
+                <p className="cat-section-subtitle">
+                  Quản lý danh mục con thuộc {activeCategory.name}
+                </p>
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleAddSubcategory}
+              style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}
+            >
+              <input
+                type="text"
+                placeholder="Tên danh mục con mới..."
+                value={newSubName}
+                onChange={(e) => setNewSubName(e.target.value)}
+                className="cat-form-control"
+              />
+              <button type="submit" className="cat-footer-primary-btn">
+                Thêm danh mục con
+              </button>
+            </form>
+
+            <div className="cat-table-wrap">
+              <table className="cat-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Tên danh mục con</th>
+                    <th scope="col">Số sản phẩm</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col" className="cat-table__th--right">
+                      Thao tác
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activeCategory.subcategories.length > 0 ? (
+                    activeCategory.subcategories.map((sub) => (
+                      <tr key={sub.id}>
+                        <td className="cat-table__name">{sub.name}</td>
+                        <td className="cat-table__count tabular-nums">{sub.products_count}</td>
+                        <td>
+                          <span
+                            className={`cat-badge ${
+                              sub.is_visible ? 'cat-badge--visible' : 'cat-badge--hidden'
+                            }`}
+                          >
+                            {sub.is_visible ? 'Hiển thị' : 'Ẩn'}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="cat-actions">
+                            <button
+                              type="button"
+                              className="cat-action-btn"
+                              title={sub.is_visible ? 'Ẩn' : 'Hiện'}
+                              onClick={() => handleToggleSubcategory(sub)}
+                            >
+                              <span className="material-symbols-outlined" aria-hidden="true">
+                                {sub.is_visible ? 'visibility_off' : 'visibility'}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              className="cat-action-btn cat-action-btn--danger"
+                              title="Xóa danh mục con"
+                              onClick={() => handleDeleteSubcategory(sub.id)}
+                            >
+                              <span className="material-symbols-outlined" aria-hidden="true">
+                                delete
+                              </span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={4} className="cat-table__empty">
+                        Chưa có danh mục con.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {/* Section 3: Hình ảnh danh mục */}
           <section className="cat-section-card" aria-labelledby="cat-sec-image">
             <div className="cat-section-head">
               <span className="cat-section-icon" aria-hidden="true">
@@ -575,7 +697,7 @@ function CategoryManagePage({
             </div>
           </section>
 
-          {/* Section 3: Chính sách bảo hành & sản phẩm (không có đường dẫn) */}
+          {/* Section 4: Chính sách bảo hành & sản phẩm */}
           <section className="cat-section-card" aria-labelledby="cat-sec-config">
             <div className="cat-section-head">
               <span className="cat-section-icon" aria-hidden="true">
@@ -648,6 +770,12 @@ function CategoryManagePage({
             <span>Chỉnh sửa danh mục</span>
           </a>
         </div>
+
+        {feedback && (
+          <div role="status" className="prod-toast">
+            {feedback}
+          </div>
+        )}
       </div>
     )
   }
@@ -664,7 +792,6 @@ function CategoryManagePage({
 
   return (
     <div className="admin-categories">
-      {/* 4 Category Cards */}
       <section aria-label="Danh sách thẻ danh mục" className="cat-cards-grid">
         {categories.map((cat) => (
           <article key={cat.id} className="cat-card">
@@ -686,7 +813,6 @@ function CategoryManagePage({
         ))}
       </section>
 
-      {/* Category Configuration Table */}
       <section aria-labelledby="cat-table-heading" className="cat-table-card">
         <div className="cat-table-card__head">
           <h2 id="cat-table-heading" className="cat-table-card__title">
@@ -737,7 +863,7 @@ function CategoryManagePage({
                         aria-checked={cat.visible}
                         aria-label={`Bật hoặc tắt hiển thị ${cat.name}`}
                         className={`cat-switch ${cat.visible ? 'cat-switch--on' : ''}`}
-                        onClick={() => handleToggleVisible(cat.id)}
+                        onClick={() => handleToggleVisible(cat)}
                       >
                         <span className="cat-switch__thumb" />
                       </button>
@@ -789,6 +915,12 @@ function CategoryManagePage({
           </table>
         </div>
       </section>
+
+      {feedback && (
+        <div role="status" className="prod-toast">
+          {feedback}
+        </div>
+      )}
     </div>
   )
 }

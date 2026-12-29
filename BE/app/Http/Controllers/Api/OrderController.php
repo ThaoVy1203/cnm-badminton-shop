@@ -3,15 +3,31 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Cart;
+use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderTimeline;
+use App\Models\Payment;
+use App\Models\ProductVariant;
+use App\Services\CouponService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
+    private const FREE_SHIPPING_THRESHOLD = 1000000;
+
+    private const DEFAULT_SHIPPING_FEE = 30000;
+
+    public function __construct(
+        private readonly CouponService $couponService,
+    ) {}
+
     /**
      * List orders belonging to the authenticated customer.
      */
@@ -109,6 +125,301 @@ class OrderController extends Controller
 
         return response()->json([
             'data' => $this->formatOrder($order),
+        ]);
+    }
+
+    /**
+     * Create a new order inside a transaction from the user's cart or explicit items.
+     */
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'recipient_name' => ['required', 'string', 'max:255'],
+            'recipient_phone' => ['required', 'string', 'max:20'],
+            'recipient_email' => ['required', 'string', 'email', 'max:255'],
+            'shipping_address' => ['required', 'string', 'max:1000'],
+            'payment_method' => ['required', 'string', Rule::in(['cod', 'stripe'])],
+            'coupon_code' => ['nullable', 'string', 'max:30'],
+            'customer_note' => ['nullable', 'string', 'max:1000'],
+            'items' => ['nullable', 'array', 'min:1'],
+            'items.*.product_variant_id' => ['required_with:items', 'integer', 'exists:product_variants,id'],
+            'items.*.quantity' => ['required_with:items', 'integer', 'min:1', 'max:99'],
+        ], [
+            'recipient_name.required' => 'Vui lòng nhập họ tên người nhận.',
+            'recipient_phone.required' => 'Vui lòng nhập số điện thoại người nhận.',
+            'recipient_email.required' => 'Vui lòng nhập email người nhận.',
+            'recipient_email.email' => 'Email người nhận không hợp lệ.',
+            'shipping_address.required' => 'Vui lòng nhập địa chỉ giao hàng.',
+            'payment_method.required' => 'Vui lòng chọn phương thức thanh toán.',
+            'payment_method.in' => 'Phương thức thanh toán không hợp lệ.',
+        ]);
+
+        $user = $request->user();
+
+        $order = DB::transaction(function () use ($user, $validated): Order {
+            $explicitItems = $validated['items'] ?? null;
+            $usingCart = empty($explicitItems);
+            $cart = null;
+            $requestedLines = [];
+
+            if ($usingCart) {
+                $cart = Cart::query()
+                    ->where('user_id', $user->id)
+                    ->with('items')
+                    ->first();
+
+                if (! $cart || $cart->items->isEmpty()) {
+                    throw ValidationException::withMessages([
+                        'items' => ['Giỏ hàng của bạn đang trống.'],
+                    ]);
+                }
+
+                foreach ($cart->items as $cartItem) {
+                    $vid = (int) $cartItem->product_variant_id;
+                    $requestedLines[$vid] = ($requestedLines[$vid] ?? 0) + (int) $cartItem->quantity;
+                }
+            } else {
+                foreach ($explicitItems as $item) {
+                    $vid = (int) $item['product_variant_id'];
+                    $requestedLines[$vid] = ($requestedLines[$vid] ?? 0) + (int) $item['quantity'];
+                }
+            }
+
+            $variants = ProductVariant::query()
+                ->whereIn('id', array_keys($requestedLines))
+                ->lockForUpdate()
+                ->with(['product.primaryImage', 'color', 'size'])
+                ->get()
+                ->keyBy('id');
+
+            $subtotal = 0;
+            $preparedItems = [];
+
+            foreach ($requestedLines as $variantId => $quantity) {
+                /** @var ProductVariant|null $variant */
+                $variant = $variants->get($variantId);
+                $product = $variant?->product;
+
+                if (! $variant || ! $variant->is_active || ! $product || ! $product->is_active) {
+                    throw ValidationException::withMessages([
+                        'items' => ['Một hoặc nhiều sản phẩm trong giỏ hiện không còn mở bán.'],
+                    ]);
+                }
+
+                if ((int) $variant->stock_quantity < $quantity) {
+                    throw ValidationException::withMessages([
+                        'items' => ["Sản phẩm \"{$product->name}\" chỉ còn {$variant->stock_quantity} sản phẩm trong kho."],
+                    ]);
+                }
+
+                $unitPrice = $product->sale_price;
+                $lineTotal = $unitPrice * $quantity;
+                $subtotal += $lineTotal;
+
+                $summaryParts = array_filter([
+                    $variant->color?->name,
+                    $variant->size?->value,
+                ]);
+
+                $preparedItems[] = [
+                    'product_variant_id' => $variant->id,
+                    'product_name' => $product->name,
+                    'product_image' => $product->primaryImage?->image_url,
+                    'variant_summary' => $summaryParts !== [] ? implode(' · ', $summaryParts) : 'Tiêu chuẩn',
+                    'unit_price' => $unitPrice,
+                    'quantity' => $quantity,
+                    'line_total' => $lineTotal,
+                ];
+
+                $variant->decrement('stock_quantity', $quantity);
+                $product->increment('sold_count', $quantity);
+            }
+
+            $shippingFee = ($subtotal === 0 || $subtotal >= self::FREE_SHIPPING_THRESHOLD)
+                ? 0
+                : self::DEFAULT_SHIPPING_FEE;
+
+            $couponId = null;
+            $discountAmount = 0;
+            $rawCouponCode = trim((string) ($validated['coupon_code'] ?? ''));
+
+            if ($rawCouponCode !== '') {
+                $couponResult = $this->couponService->validateAndCalculate($rawCouponCode, $subtotal, true);
+                /** @var Coupon $coupon */
+                $coupon = $couponResult['coupon'];
+                $couponId = $coupon->id;
+                $discountAmount = $couponResult['discount_amount'];
+                $coupon->increment('used_count');
+            }
+
+            $totalAmount = max(0, $subtotal + $shippingFee - $discountAmount);
+            $now = now();
+
+            $order = Order::create([
+                'user_id' => $user->id,
+                'coupon_id' => $couponId,
+                'recipient_name' => trim($validated['recipient_name']),
+                'recipient_phone' => trim($validated['recipient_phone']),
+                'recipient_email' => Str::lower(trim($validated['recipient_email'])),
+                'shipping_address' => trim($validated['shipping_address']),
+                'subtotal' => $subtotal,
+                'shipping_fee' => $shippingFee,
+                'discount_amount' => $discountAmount,
+                'total_amount' => $totalAmount,
+                'status' => 'pending',
+                'carrier' => 'Giao Hàng Nhanh (GHN)',
+                'estimated_delivery_date' => $now->copy()->addDays(3)->toDateString(),
+                'customer_note' => filled($validated['customer_note'] ?? null)
+                    ? trim((string) $validated['customer_note'])
+                    : null,
+                'placed_at' => $now,
+            ]);
+
+            foreach ($preparedItems as $itemData) {
+                $order->items()->create($itemData);
+            }
+
+            $timelineSteps = [
+                ['step_key' => 'placed', 'is_done' => true, 'occurred_at' => $now],
+                ['step_key' => 'confirmed', 'is_done' => false, 'occurred_at' => null],
+                ['step_key' => 'shipping', 'is_done' => false, 'occurred_at' => null],
+                ['step_key' => 'delivered', 'is_done' => false, 'occurred_at' => null],
+            ];
+            foreach ($timelineSteps as $step) {
+                $order->timelines()->create($step);
+            }
+
+            if ($totalAmount > 0) {
+                $paymentMethod = $validated['payment_method'];
+                Payment::create([
+                    'order_id' => $order->id,
+                    'method' => $paymentMethod,
+                    'status' => $paymentMethod === 'stripe' ? 'succeeded' : 'pending',
+                    'amount' => $totalAmount,
+                    'paid_at' => $paymentMethod === 'stripe' ? $now : null,
+                ]);
+            }
+
+            if ($usingCart && $cart) {
+                $cart->items()->delete();
+            }
+
+            return $order;
+        });
+
+        $order->load([
+            'items.productVariant',
+            'timelines' => fn ($q) => $q->orderBy('id'),
+            'latestPayment',
+            'coupon',
+        ]);
+
+        return response()->json([
+            'message' => 'Đặt hàng thành công.',
+            'data' => $this->formatOrder($order),
+        ], 201);
+    }
+
+    /**
+     * Cancel a pending order and restore reserved variant stock.
+     */
+    public function cancel(Request $request, string $idOrCode): JsonResponse
+    {
+        $orderId = $this->parseOrderId($idOrCode);
+        if ($orderId === null) {
+            return response()->json([
+                'message' => 'Không tìm thấy đơn hàng.',
+            ], 404);
+        }
+
+        $order = Order::query()->find($orderId);
+        if (! $order) {
+            return response()->json([
+                'message' => 'Không tìm thấy đơn hàng.',
+            ], 404);
+        }
+
+        if ($order->user_id !== $request->user()->id) {
+            return response()->json([
+                'message' => 'Bạn không có quyền hủy đơn hàng này.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'cancel_reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $cancelledOrder = DB::transaction(function () use ($orderId, $validated): Order {
+            $lockedOrder = Order::query()
+                ->where('id', $orderId)
+                ->lockForUpdate()
+                ->with(['items.productVariant.product', 'latestPayment', 'coupon'])
+                ->firstOrFail();
+
+            if ($lockedOrder->status !== 'pending') {
+                throw ValidationException::withMessages([
+                    'status' => ['Chỉ có thể hủy đơn hàng đang ở trạng thái chờ xác nhận.'],
+                ]);
+            }
+
+            foreach ($lockedOrder->items as $item) {
+                $variant = $item->productVariant;
+                if ($variant) {
+                    $variant->increment('stock_quantity', (int) $item->quantity);
+                    if ($variant->product) {
+                        $nextSold = max(0, (int) $variant->product->sold_count - (int) $item->quantity);
+                        $variant->product->update(['sold_count' => $nextSold]);
+                    }
+                }
+            }
+
+            if ($lockedOrder->coupon) {
+                $nextUsed = max(0, (int) $lockedOrder->coupon->used_count - 1);
+                $lockedOrder->coupon->update(['used_count' => $nextUsed]);
+            }
+
+            $now = now();
+            $reason = trim((string) ($validated['cancel_reason'] ?? '')) ?: 'Khách hàng hủy đơn';
+
+            $lockedOrder->update([
+                'status' => 'cancelled',
+                'cancel_reason' => $reason,
+                'cancelled_at' => $now,
+            ]);
+
+            OrderTimeline::updateOrCreate(
+                [
+                    'order_id' => $lockedOrder->id,
+                    'step_key' => 'cancelled',
+                ],
+                [
+                    'is_done' => true,
+                    'occurred_at' => $now,
+                ]
+            );
+
+            $payment = $lockedOrder->latestPayment;
+            if ($payment) {
+                if ($payment->status === 'pending') {
+                    $payment->update(['status' => 'cancelled']);
+                } elseif ($payment->status === 'succeeded') {
+                    $payment->update(['status' => 'refunded']);
+                }
+            }
+
+            return $lockedOrder;
+        });
+
+        $cancelledOrder->load([
+            'items.productVariant',
+            'timelines' => fn ($q) => $q->orderBy('id'),
+            'latestPayment',
+            'coupon',
+        ]);
+
+        return response()->json([
+            'message' => 'Đã hủy đơn hàng.',
+            'data' => $this->formatOrder($cancelledOrder),
         ]);
     }
 

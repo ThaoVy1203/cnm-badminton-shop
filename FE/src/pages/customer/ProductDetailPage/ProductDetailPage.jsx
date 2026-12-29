@@ -130,15 +130,27 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
     setQuantity((prev) => Math.max(1, prev + delta))
   }
 
-  const handleAdd = () => {
-    const variantText =
-      matchedVariant?.label ||
-      product.optionGroups
-        .map((group) => `${group.label} ${selectedOptions[group.id]}`)
-        .join(' · ') ||
-      'Tiêu chuẩn'
-    onAddToCart?.(product, quantity, variantText)
-    setShowAddedFeedback(true)
+  const resolveVariantText = () =>
+    matchedVariant?.label ||
+    product.optionGroups
+      .map((group) => `${group.label} ${selectedOptions[group.id]}`)
+      .join(' · ') ||
+    'Tiêu chuẩn'
+
+  const handleAdd = async () => {
+    const ok = await onAddToCart?.(product, quantity, resolveVariantText(), matchedVariant?.id)
+    if (ok !== false) {
+      setShowAddedFeedback(true)
+    }
+  }
+
+  const handleBuyNow = async (event) => {
+    event.preventDefault()
+    if (variantStock <= 0) return
+    const ok = await onAddToCart?.(product, quantity, resolveVariantText(), matchedVariant?.id)
+    if (ok !== false) {
+      onNavigate?.('checkout')
+    }
   }
 
   return (
@@ -288,11 +300,8 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
                 <a
                   href="#/checkout"
                   className="detail-btn detail-btn--secondary"
-                  onClick={(event) => {
-                    if (!onNavigate) return
-                    event.preventDefault()
-                    onNavigate('checkout')
-                  }}
+                  aria-disabled={variantStock <= 0}
+                  onClick={handleBuyNow}
                 >
                   Mua ngay
                 </a>

@@ -9,6 +9,7 @@ function Header({
   onSearchChange,
   onSearchSubmit,
   onNavigate,
+  onNavigateAdmin,
   onLogout,
 }) {
   const handleSubmit = (event) => {
@@ -190,6 +191,25 @@ function Header({
                       </span>
                       <span>Thông báo</span>
                     </a>
+
+                    {currentUser.role === 'admin' && (
+                      <a
+                        href="#/admin"
+                        role="menuitem"
+                        className="account-dropdown__item"
+                        onClick={(event) => {
+                          event.currentTarget?.blur()
+                          if (!onNavigateAdmin) return
+                          event.preventDefault()
+                          onNavigateAdmin('dashboard')
+                        }}
+                      >
+                        <span className="material-symbols-outlined" aria-hidden="true">
+                          admin_panel_settings
+                        </span>
+                        <span>Trang quản trị</span>
+                      </a>
+                    )}
 
                     <div className="account-dropdown__divider" />
 

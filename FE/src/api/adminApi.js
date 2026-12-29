@@ -5,10 +5,26 @@ export async function getAdminDashboardApi(params = {}) {
   return data.data
 }
 
+export async function getAdminBrandsApi() {
+  const { data } = await api.get('/admin/brands')
+  return data.data || []
+}
+
+export async function getAdminColorsApi() {
+  const { data } = await api.get('/admin/colors')
+  return data.data || []
+}
+
+export async function getAdminSizesApi() {
+  const { data } = await api.get('/admin/sizes')
+  return data.data || []
+}
+
 export async function getAdminProductsApi(params = {}) {
   const { data } = await api.get('/admin/products', { params })
   return {
     items: data.data || [],
+    meta: data.meta || {},
     kpi: data.kpi || {},
     categories: data.categories || [],
   }
@@ -19,6 +35,41 @@ export async function getAdminProductDetailApi(id) {
   return data.data
 }
 
+export async function createAdminProductApi(payload) {
+  const { data } = await api.post('/admin/products', payload)
+  return data
+}
+
+export async function updateAdminProductApi(id, payload) {
+  if (payload instanceof FormData) {
+    payload.append('_method', 'PUT')
+    const { data } = await api.post(`/admin/products/${encodeURIComponent(id)}`, payload)
+    return data
+  }
+  const { data } = await api.put(`/admin/products/${encodeURIComponent(id)}`, payload)
+  return data
+}
+
+export async function deleteAdminProductApi(id) {
+  const { data } = await api.delete(`/admin/products/${encodeURIComponent(id)}`)
+  return data
+}
+
+export async function createAdminVariantApi(productId, payload) {
+  const { data } = await api.post(`/admin/products/${encodeURIComponent(productId)}/variants`, payload)
+  return data
+}
+
+export async function updateAdminVariantApi(variantId, payload) {
+  const { data } = await api.put(`/admin/variants/${encodeURIComponent(variantId)}`, payload)
+  return data
+}
+
+export async function deleteAdminVariantApi(variantId) {
+  const { data } = await api.delete(`/admin/variants/${encodeURIComponent(variantId)}`)
+  return data
+}
+
 export async function getAdminCategoriesApi() {
   const { data } = await api.get('/admin/categories')
   return data.data || []
@@ -27,6 +78,51 @@ export async function getAdminCategoriesApi() {
 export async function getAdminCategoryDetailApi(id) {
   const { data } = await api.get(`/admin/categories/${encodeURIComponent(id)}`)
   return data.data
+}
+
+export async function createAdminCategoryApi(payload) {
+  const { data } = await api.post('/admin/categories', payload)
+  return data
+}
+
+export async function updateAdminCategoryApi(id, payload) {
+  if (payload instanceof FormData) {
+    payload.append('_method', 'PUT')
+    const { data } = await api.post(`/admin/categories/${encodeURIComponent(id)}`, payload)
+    return data
+  }
+  const { data } = await api.put(`/admin/categories/${encodeURIComponent(id)}`, payload)
+  return data
+}
+
+export async function toggleAdminCategoryVisibilityApi(id, isVisible) {
+  const { data } = await api.patch(`/admin/categories/${encodeURIComponent(id)}/visibility`, {
+    is_visible: isVisible,
+  })
+  return data
+}
+
+export async function deleteAdminCategoryApi(id) {
+  const { data } = await api.delete(`/admin/categories/${encodeURIComponent(id)}`)
+  return data
+}
+
+export async function createAdminSubcategoryApi(categoryId, payload) {
+  const { data } = await api.post(
+    `/admin/categories/${encodeURIComponent(categoryId)}/subcategories`,
+    payload,
+  )
+  return data
+}
+
+export async function updateAdminSubcategoryApi(id, payload) {
+  const { data } = await api.put(`/admin/subcategories/${encodeURIComponent(id)}`, payload)
+  return data
+}
+
+export async function deleteAdminSubcategoryApi(id) {
+  const { data } = await api.delete(`/admin/subcategories/${encodeURIComponent(id)}`)
+  return data
 }
 
 export async function getAdminWarrantiesApi(params = {}) {
@@ -43,10 +139,19 @@ export async function getAdminWarrantyDetailApi(productId) {
   return data.data
 }
 
+export async function updateAdminWarrantyApi(productId, { warrantyMonths, warrantyNote }) {
+  const { data } = await api.put(`/admin/warranties/${encodeURIComponent(productId)}`, {
+    warranty_months: warrantyMonths,
+    warranty_note: warrantyNote,
+  })
+  return data
+}
+
 export async function getAdminOrdersApi(params = {}) {
   const { data } = await api.get('/admin/orders', { params })
   return {
     items: data.data || [],
+    meta: data.meta || {},
     counts: data.counts || {},
   }
 }
@@ -56,10 +161,29 @@ export async function getAdminOrderDetailApi(idOrCode) {
   return data.data
 }
 
+export async function updateAdminOrderStatusApi(idOrCode, { status, cancelReason }) {
+  const { data } = await api.patch(`/admin/orders/${encodeURIComponent(idOrCode)}/status`, {
+    status,
+    cancel_reason: cancelReason || undefined,
+  })
+  return data
+}
+
+export async function updateAdminOrderShippingApi(idOrCode, payload) {
+  const { data } = await api.patch(`/admin/orders/${encodeURIComponent(idOrCode)}/shipping`, payload)
+  return data
+}
+
+export async function updateAdminOrderApi(idOrCode, payload) {
+  const { data } = await api.put(`/admin/orders/${encodeURIComponent(idOrCode)}`, payload)
+  return data
+}
+
 export async function getAdminUsersApi(params = {}) {
   const { data } = await api.get('/admin/users', { params })
   return {
     items: data.data || [],
+    meta: data.meta || {},
     kpi: data.kpi || {},
   }
 }
@@ -69,10 +193,28 @@ export async function getAdminUserDetailApi(id) {
   return data.data
 }
 
+export async function createAdminUserApi(payload) {
+  const { data } = await api.post('/admin/users', payload)
+  return data
+}
+
+export async function updateAdminUserApi(id, payload) {
+  const { data } = await api.put(`/admin/users/${encodeURIComponent(id)}`, payload)
+  return data
+}
+
+export async function updateAdminUserStatusApi(id, status) {
+  const { data } = await api.patch(`/admin/users/${encodeURIComponent(id)}/status`, {
+    status,
+  })
+  return data
+}
+
 export async function getAdminPaymentsApi(params = {}) {
   const { data } = await api.get('/admin/payments', { params })
   return {
     items: data.data || [],
+    meta: data.meta || {},
     kpi: data.kpi || {},
   }
 }
@@ -80,4 +222,12 @@ export async function getAdminPaymentsApi(params = {}) {
 export async function getAdminPaymentDetailApi(id) {
   const { data } = await api.get(`/admin/payments/${encodeURIComponent(id)}`)
   return data.data
+}
+
+export async function updateAdminPaymentApi(id, { status, paidAt }) {
+  const { data } = await api.patch(`/admin/payments/${encodeURIComponent(id)}`, {
+    status,
+    paid_at: paidAt || undefined,
+  })
+  return data
 }

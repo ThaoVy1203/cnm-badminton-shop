@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { getAdminWarrantiesApi } from '../../../api/adminApi'
+import { getAdminWarrantiesApi, updateAdminWarrantyApi } from '../../../api/adminApi'
+import { resolveAssetUrl } from '../../../api/axios'
 import './WarrantyManagePage.css'
 
 function mapWarrantyFromApi(item) {
@@ -9,7 +10,7 @@ function mapWarrantyFromApi(item) {
     brand: item.brand || '',
     category: item.category?.name || 'Khác',
     subcategory: item.subcategory || '',
-    image: item.image_url || '/images/Products/racket.jpeg',
+    image: resolveAssetUrl(item.image_url) || '/images/Products/racket.jpeg',
     warrantyMonths: item.warranty_months ?? null,
     warrantyNote: item.warranty_note || '',
   }
@@ -201,7 +202,7 @@ export default function WarrantyManagePage({
     })
   }
 
-  const handleSave = (event) => {
+  const handleSave = async (event) => {
     event.preventDefault()
     if (!activeItem || !resolvedFormState) return
 
@@ -210,19 +211,20 @@ export default function WarrantyManagePage({
       : null
     const nextNote = parsedMonths !== null ? resolvedFormState.warrantyNote.trim() : ''
 
-    setWarranties((prev) =>
-      prev.map((item) =>
-        item.id === activeItem.id
-          ? {
-              ...item,
-              warrantyMonths: parsedMonths,
-              warrantyNote: nextNote,
-            }
-          : item,
-      ),
-    )
-    closeSubView()
-    showToast(`Đã lưu bảo hành cho sản phẩm: ${activeItem.name}`)
+    try {
+      const res = await updateAdminWarrantyApi(activeItem.id, {
+        warrantyMonths: parsedMonths,
+        warrantyNote: nextNote,
+      })
+      const updated = mapWarrantyFromApi(res.data)
+      setWarranties((prev) =>
+        prev.map((item) => (item.id === activeItem.id ? updated : item)),
+      )
+      closeSubView()
+      showToast(res.message || `Đã lưu bảo hành cho sản phẩm: ${activeItem.name}`)
+    } catch (error) {
+      showToast(error.response?.data?.message || 'Không thể lưu chính sách bảo hành.')
+    }
   }
 
   if (subView?.mode === 'detail' && activeItem) {

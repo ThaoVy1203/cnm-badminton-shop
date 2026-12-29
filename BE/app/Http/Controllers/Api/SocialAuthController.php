@@ -46,12 +46,22 @@ class SocialAuthController extends Controller
             now()->addMinutes(10),
         );
 
+        $withParams = ['state' => $state];
+        if ($provider === 'google') {
+            $withParams['prompt'] = 'select_account';
+        }
+
         $driver = Socialite::driver($provider)
             ->stateless()
-            ->with(['state' => $state]);
+            ->with($withParams);
 
         if ($provider === 'facebook') {
-            $driver->scopes(['email']);
+            $configuredScopes = config('services.facebook.scopes');
+            $driver->scopes(
+                is_array($configuredScopes) && $configuredScopes !== []
+                    ? $configuredScopes
+                    : ['public_profile', 'email']
+            );
         }
 
         return $driver->redirect();
@@ -89,7 +99,11 @@ class SocialAuthController extends Controller
         }
 
         try {
-            $socialUser = Socialite::driver($provider)->stateless()->user();
+            $driver = Socialite::driver($provider)->stateless();
+            if ($provider === 'facebook') {
+                $driver->fields(['id', 'name', 'email']);
+            }
+            $socialUser = $driver->user();
         } catch (Throwable $e) {
             Log::warning('Socialite OAuth callback failed.', [
                 'provider' => $provider,
@@ -104,6 +118,10 @@ class SocialAuthController extends Controller
             return $this->redirectToFrontendError($intent, 'oauth_failed', $provider);
         }
 
+        $rawEmail = $socialUser->getEmail();
+        $normalizedEmail = is_string($rawEmail) ? Str::lower(trim($rawEmail)) : '';
+        $email = $normalizedEmail !== '' ? $normalizedEmail : null;
+
         $user = User::query()
             ->where('provider', $provider)
             ->where('provider_id', $providerId)
@@ -114,42 +132,48 @@ class SocialAuthController extends Controller
                 return $this->redirectToFrontendError('login', 'account_locked', $provider);
             }
 
-            $user->forceFill([
+            $updates = [
                 'last_login_at' => now(),
-            ])->save();
-        } else {
-            $rawEmail = $socialUser->getEmail();
-            $email = is_string($rawEmail) ? Str::lower(trim($rawEmail)) : '';
+            ];
 
-            if ($email === '') {
-                return $this->redirectToFrontendError($intent, 'email_missing', $provider);
+            if (
+                $user->email === null
+                && $email !== null
+                && ! User::query()->whereRaw('LOWER(email) = ?', [$email])->exists()
+            ) {
+                $updates['email'] = $email;
+                $updates['email_verified_at'] = now();
             }
 
-            // Do not merge with an existing account created via another auth method.
-            $existingByEmail = User::query()
-                ->whereRaw('LOWER(email) = ?', [$email])
-                ->first();
+            $user->forceFill($updates)->save();
+        } else {
+            if ($email !== null) {
+                // Do not merge with an existing account created via another auth method.
+                $existingByEmail = User::query()
+                    ->whereRaw('LOWER(email) = ?', [$email])
+                    ->first();
 
-            if ($existingByEmail) {
-                $errorCode = match ($existingByEmail->provider) {
-                    'google' => 'email_exists_google',
-                    'facebook' => 'email_exists_facebook',
-                    null, '' => 'email_exists_password',
-                    default => 'email_exists_other',
-                };
+                if ($existingByEmail) {
+                    $errorCode = match ($existingByEmail->provider) {
+                        'google' => 'email_exists_google',
+                        'facebook' => 'email_exists_facebook',
+                        null, '' => 'email_exists_password',
+                        default => 'email_exists_other',
+                    };
 
-                return $this->redirectToFrontendError('login', $errorCode, $provider);
+                    return $this->redirectToFrontendError('login', $errorCode, $provider);
+                }
             }
 
             $displayName = trim((string) (
                 $socialUser->getName()
                 ?: $socialUser->getNickname()
-                ?: Str::before($email, '@')
+                ?: ($email !== null ? Str::before($email, '@') : 'Khách hàng')
             ));
 
             $user = User::create([
                 'name' => Str::limit($displayName ?: 'Khách hàng', 255, ''),
-                'username' => $this->generateUniqueUsername($email),
+                'username' => $this->generateUniqueUsername($email, $displayName, $provider, $providerId),
                 'email' => $email,
                 'password' => null,
                 'role' => 'customer',
@@ -159,9 +183,11 @@ class SocialAuthController extends Controller
                 'last_login_at' => now(),
             ]);
 
-            $user->forceFill([
-                'email_verified_at' => now(),
-            ])->save();
+            if ($email !== null) {
+                $user->forceFill([
+                    'email_verified_at' => now(),
+                ])->save();
+            }
         }
 
         $exchangeCode = Str::random(64);
@@ -263,14 +289,23 @@ class SocialAuthController extends Controller
         );
     }
 
-    private function generateUniqueUsername(string $email): string
-    {
-        $localPart = Str::before($email, '@');
-        $normalized = Str::lower(Str::ascii($localPart));
+    private function generateUniqueUsername(
+        ?string $email,
+        string $displayName,
+        string $provider,
+        string $providerId,
+    ): string {
+        $seed = $email !== null
+            ? Str::before($email, '@')
+            : ($displayName !== '' && $displayName !== 'Khách hàng' ? $displayName : "{$provider}_{$providerId}");
+
+        $normalized = Str::lower(Str::ascii($seed));
         $normalized = preg_replace('/[^a-z0-9_]+/', '_', $normalized) ?? '';
         $normalized = trim(preg_replace('/_+/', '_', $normalized) ?? '', '_');
 
-        $base = $normalized !== '' ? Str::substr($normalized, 0, 40) : 'user';
+        $cleanProviderId = Str::lower(preg_replace('/[^a-zA-Z0-9]/', '', $providerId) ?? '');
+        $fallback = $provider.'_'.($cleanProviderId !== '' ? Str::substr($cleanProviderId, 0, 12) : 'user');
+        $base = $normalized !== '' ? Str::substr($normalized, 0, 40) : Str::substr($fallback, 0, 40);
         $candidate = $base;
         $attempt = 0;
 

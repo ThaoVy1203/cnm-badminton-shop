@@ -45,6 +45,10 @@ return [
         'client_id' => env('FACEBOOK_CLIENT_ID'),
         'client_secret' => env('FACEBOOK_CLIENT_SECRET'),
         'redirect' => env('FACEBOOK_REDIRECT_URI', env('APP_URL', 'http://localhost:8000').'/api/auth/facebook/callback'),
+        'scopes' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('FACEBOOK_SCOPES', 'public_profile,email'))
+        ))),
     ],
 
 ];

@@ -126,7 +126,13 @@ class OrderController extends Controller
 
     public function store(Request $request, OrderService $orders): JsonResponse
     {
+        if (is_string($request->input('recipient_phone'))) {
+            $request->merge(['recipient_phone' => str_replace(' ', '', $request->input('recipient_phone'))]);
+        }
         $data = $request->validate([
+            'items' => 'missing_with:buy_now|nullable|array|list|min:1|max:100',
+            'items.*.product_variant_id' => 'required|integer|min:1|distinct|exists:product_variants,id',
+            'items.*.quantity' => 'required|integer|min:1|max:99',
             'recipient_name' => 'required|string|max:255',
             'recipient_phone' => ['required', 'string', 'regex:/^(0|[+]84)[0-9]{9}$/'],
             'recipient_email' => 'required|email|max:255',
@@ -137,7 +143,7 @@ class OrderController extends Controller
             'buy_now.product_variant_id' => 'required_with:buy_now|integer|min:1',
             'buy_now.quantity' => 'required_with:buy_now|integer|min:1|max:2147483647',
             'payment_method' => 'required|in:cod',
-            'cart_version' => 'required|string|size:64',
+            'cart_version' => 'required_with:buy_now|string|size:64',
         ], [
             'recipient_phone.regex' => 'Vui lòng nhập số điện thoại Việt Nam gồm 10 chữ số hoặc dùng đầu số +84.',
             'recipient_email.email' => 'Địa chỉ email không hợp lệ.',
@@ -152,8 +158,8 @@ class OrderController extends Controller
     {
         $id = $this->parseOrderId($idOrCode);
         abort_unless($id, 404);
-        $data = $request->validate(['reason' => 'nullable|string|max:500']);
-        $orders->cancel($request->user(), $id, $data['reason'] ?? 'Khách hàng yêu cầu hủy');
+        $data = $request->validate(['reason' => 'nullable|string|max:500', 'cancel_reason' => 'nullable|string|max:500']);
+        $orders->cancel($request->user(), $id, $data['reason'] ?? $data['cancel_reason'] ?? 'Khách hàng yêu cầu hủy');
 
         return $this->show($request, (string) $id);
     }

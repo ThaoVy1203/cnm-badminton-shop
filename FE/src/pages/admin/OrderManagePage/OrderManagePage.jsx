@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import { getAdminOrdersApi } from '../../../api/adminApi'
+import { useCallback, useEffect, useState } from 'react'
+import {
+  getAdminOrdersApi,
+  updateAdminOrderApi,
+  updateAdminOrderShippingApi,
+  updateAdminOrderStatusApi,
+} from '../../../api/adminApi'
+import { resolveAssetUrl } from '../../../api/axios'
 import { formatDateOnlyVN, formatDateTimeVN } from '../../../api/customerApi'
 import { formatPrice } from '../../../data/products'
 import './OrderManagePage.css'
@@ -65,7 +71,18 @@ function mapAdminOrder(order) {
     spec: firstItem
       ? `${firstItem.variant_summary || 'Tiêu chuẩn'} · SL: ${totalQty}`
       : `SL: ${totalQty}`,
-    image: order.primary_image || firstItem?.product_image || '/images/Categories/racket.jpeg',
+    image:
+      resolveAssetUrl(order.primary_image || firstItem?.product_image) ||
+      '/images/Categories/racket.jpeg',
+    items: (order.items || []).map((item) => ({
+      id: item.id,
+      name: item.product_name,
+      variant: item.variant_summary || 'Tiêu chuẩn',
+      quantity: Number(item.quantity ?? 1),
+      unitPrice: Number(item.unit_price ?? 0),
+      lineTotal: Number(item.line_total ?? 0),
+      image: resolveAssetUrl(item.product_image) || '/images/Categories/racket.jpeg',
+    })),
     productPrice: formatPrice(order.subtotal ?? 0),
     stringingFee: order.discount_amount > 0 ? `-${formatPrice(order.discount_amount)}` : '0₫',
     shippingFee: formatPrice(order.shipping_fee ?? 0),
@@ -75,8 +92,10 @@ function mapAdminOrder(order) {
     status: statusKey,
     statusLabel: STATUS_KEY_TO_LABEL[statusKey] || 'Chờ xác nhận',
     carrier: order.carrier || 'Giao Hàng Nhanh (GHN)',
-    trackingCode: order.tracking_code || 'Chưa cập nhật',
+    trackingCode: order.tracking_code || '',
+    estimatedDateRaw: order.estimated_delivery_date || '',
     estimatedDate: formatDateOnlyVN(order.estimated_delivery_date) || 'Chưa cập nhật',
+    customerNote: order.customer_note || '',
     note: order.admin_note || order.customer_note || '',
   }
 }
@@ -104,7 +123,7 @@ function buildEditForm(order) {
     paymentStatus: order.paymentStatus,
     carrier: order.carrier,
     trackingCode: order.trackingCode,
-    estimatedDate: order.estimatedDate,
+    estimatedDate: order.estimatedDateRaw || '',
     note: order.note,
   }
 }
@@ -116,6 +135,9 @@ export default function OrderManagePage({
   onViewCustomerProfile,
 }) {
   const [orders, setOrders] = useState([])
+  const [counts, setCounts] = useState({ all: 0, pending: 0, confirmed: 0, shipping: 0, completed: 0, cancelled: 0 })
+  const [paginationMeta, setPaginationMeta] = useState({ current_page: 1, last_page: 1, total: 0 })
+  const [currentPage, setCurrentPage] = useState(1)
   const [isLoading, setIsLoading] = useState(true)
   const [orderStatusFilter, setOrderStatusFilter] = useState('all')
   const [orderSearchQuery, setOrderSearchQuery] = useState('')
@@ -124,12 +146,39 @@ export default function OrderManagePage({
   const [detailDrafts, setDetailDrafts] = useState({})
   const [editForm, setEditForm] = useState(null)
 
+  const showToast = (msg) => {
+    setToastMessage(msg)
+    window.setTimeout(() => setToastMessage(''), 2800)
+  }
+
+  const fetchOrders = useCallback(
+    async (page = currentPage) => {
+      const { items, meta, counts: apiCounts } = await getAdminOrdersApi({
+        page,
+        per_page: 12,
+        status: orderStatusFilter !== 'all' ? orderStatusFilter : undefined,
+        search: orderSearchQuery.trim() || undefined,
+      })
+      setOrders(items.map(mapAdminOrder))
+      if (meta) setPaginationMeta(meta)
+      if (apiCounts) setCounts(apiCounts)
+    },
+    [currentPage, orderStatusFilter, orderSearchQuery],
+  )
+
   useEffect(() => {
     let isMounted = true
-    getAdminOrdersApi()
-      .then(({ items }) => {
+    getAdminOrdersApi({
+      page: currentPage,
+      per_page: 12,
+      status: orderStatusFilter !== 'all' ? orderStatusFilter : undefined,
+      search: orderSearchQuery.trim() || undefined,
+    })
+      .then(({ items, meta, counts: apiCounts }) => {
         if (!isMounted) return
         setOrders(items.map(mapAdminOrder))
+        if (meta) setPaginationMeta(meta)
+        if (apiCounts) setCounts(apiCounts)
       })
       .catch(() => {
         if (!isMounted) return
@@ -143,7 +192,7 @@ export default function OrderManagePage({
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [currentPage, orderStatusFilter, orderSearchQuery])
 
   const parsedSubView = parseOrderSubPath(adminSubPath)
   const activeOrder = parsedSubView
@@ -152,11 +201,6 @@ export default function OrderManagePage({
 
   const currentEditForm =
     editForm ?? (parsedSubView?.mode === 'edit' && activeOrder ? buildEditForm(activeOrder) : null)
-
-  const showToast = (msg) => {
-    setToastMessage(msg)
-    window.setTimeout(() => setToastMessage(''), 2500)
-  }
 
   const navigateSubView = (nextSubPath) => {
     onNavigateSubPath?.(nextSubPath)
@@ -183,26 +227,38 @@ export default function OrderManagePage({
     return () => registerBackFromSubView?.(null)
   })
 
-  const filteredOrders = useMemo(() => {
-    const query = orderSearchQuery.trim().toLowerCase()
-    return orders.filter((order) => {
-      const matchesStatus =
-        orderStatusFilter === 'all' || order.status === orderStatusFilter
-      const matchesQuery =
-        !query ||
-        order.code.toLowerCase().includes(query) ||
-        order.customer.toLowerCase().includes(query) ||
-        order.product.toLowerCase().includes(query) ||
-        order.phone.toLowerCase().includes(query)
-      return matchesStatus && matchesQuery
-    })
-  }, [orders, orderStatusFilter, orderSearchQuery])
+  const handleSaveStatus = async (orderCode, nextStatusKey, message) => {
+    try {
+      const res = await updateAdminOrderStatusApi(orderCode, { status: nextStatusKey })
+      await fetchOrders(currentPage)
+      showToast(res.message || message)
+    } catch (error) {
+      const validationErrors = error.response?.data?.errors
+      const firstError = validationErrors ? Object.values(validationErrors).flat()[0] : null
+      showToast(firstError || error.response?.data?.message || 'Không thể cập nhật trạng thái.')
+    }
+  }
 
-  const updateOrderFields = (orderCode, patch, message) => {
-    setOrders((prev) =>
-      prev.map((item) => (item.code === orderCode ? { ...item, ...patch } : item))
-    )
-    if (message) showToast(message)
+  const handleSaveShipping = async (orderCode, payload, message) => {
+    try {
+      const res = await updateAdminOrderShippingApi(orderCode, payload)
+      await fetchOrders(currentPage)
+      showToast(res.message || message)
+    } catch (error) {
+      showToast(error.response?.data?.message || 'Không thể cập nhật vận đơn.')
+    }
+  }
+
+  const handleSaveDetails = async (orderCode, payload, message) => {
+    try {
+      const res = await updateAdminOrderApi(orderCode, payload)
+      await fetchOrders(currentPage)
+      showToast(res.message || message)
+    } catch (error) {
+      const validationErrors = error.response?.data?.errors
+      const firstError = validationErrors ? Object.values(validationErrors).flat()[0] : null
+      showToast(firstError || error.response?.data?.message || 'Không thể cập nhật đơn hàng.')
+    }
   }
 
   if (parsedSubView?.mode === 'detail' && activeOrder) {
@@ -223,7 +279,7 @@ export default function OrderManagePage({
     return (
       <div className="order-subpage">
         <div className="order-subpage-grid-2">
-          {/* Card 1: Thông tin đơn hàng */}
+          {/* Card 1: Thông tin đơn hàng (hiển thị đầy đủ items[]) */}
           <section className="order-card" aria-labelledby="od-info-title">
             <div className="order-card-head">
               <span className="order-card-icon" aria-hidden="true">
@@ -234,33 +290,39 @@ export default function OrderManagePage({
                   THÔNG TIN ĐƠN HÀNG
                 </h2>
                 <p className="order-card-subtitle">
-                  Sản phẩm đặt mua và chi tiết thanh toán
+                  Danh sách sản phẩm ({activeOrder.items.length}) và chi tiết thanh toán
                 </p>
               </div>
             </div>
 
-            <div className="order-prod-summary">
-              <img
-                src={activeOrder.image}
-                alt={activeOrder.product}
-                className="order-prod-thumb"
-              />
-              <div className="order-prod-meta">
-                <p className="order-prod-name">{activeOrder.product}</p>
-                <p className="order-prod-spec">{activeOrder.spec}</p>
-                <p className="order-prod-channel">
-                  Kênh thanh toán: {activeOrder.channel}
-                </p>
-              </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '12px' }}>
+              {activeOrder.items.map((item, index) => (
+                <div key={item.id || `${activeOrder.code}-item-${index}`} className="order-prod-summary">
+                  <img
+                    src={item.image}
+                    alt={item.name}
+                    className="order-prod-thumb"
+                  />
+                  <div className="order-prod-meta">
+                    <p className="order-prod-name">{item.name}</p>
+                    <p className="order-prod-spec">
+                      {item.variant} · SL: {item.quantity} × {formatPrice(item.unitPrice)}
+                    </p>
+                    <p className="order-prod-channel">
+                      Thành tiền: <strong>{formatPrice(item.lineTotal)}</strong>
+                    </p>
+                  </div>
+                </div>
+              ))}
             </div>
 
             <div className="order-breakdown">
               <div className="order-breakdown-row">
-                <span>Giá sản phẩm</span>
+                <span>Tạm tính</span>
                 <strong>{activeOrder.productPrice}</strong>
               </div>
               <div className="order-breakdown-row">
-                <span>Công căng cước &amp; đóng gói</span>
+                <span>Giảm giá</span>
                 <strong>{activeOrder.stringingFee}</strong>
               </div>
               <div className="order-breakdown-row">
@@ -366,7 +428,7 @@ export default function OrderManagePage({
               <li className={`order-timeline-item ${timelineStep >= 2 ? 'is-done' : ''}`}>
                 <span className="order-timeline-dot" aria-hidden="true" />
                 <div>
-                  <p className="order-timeline-title">Đã xác nhận &amp; căng cước</p>
+                  <p className="order-timeline-title">Đã xác nhận &amp; đóng gói</p>
                   <p className="order-timeline-time">
                     {timelineStep >= 2 ? 'Đã hoàn tất kiểm tra' : 'Chờ xử lý'}
                   </p>
@@ -426,12 +488,9 @@ export default function OrderManagePage({
                 <button
                   type="button"
                   onClick={() =>
-                    updateOrderFields(
+                    handleSaveStatus(
                       activeOrder.code,
-                      {
-                        statusLabel: draftStatusLabel,
-                        status: STATUS_LABEL_TO_KEY[draftStatusLabel] || 'pending',
-                      },
+                      STATUS_LABEL_TO_KEY[draftStatusLabel] || 'pending',
                       'Đã lưu trạng thái đơn hàng',
                     )
                   }
@@ -484,7 +543,9 @@ export default function OrderManagePage({
                   </span>
                   <span>
                     Mã vận đơn:{' '}
-                    <span className="order-mono-inline">{activeOrder.trackingCode}</span>
+                    <span className="order-mono-inline">
+                      {activeOrder.trackingCode || 'Chưa cập nhật'}
+                    </span>
                   </span>
                 </p>
                 <p className="order-cust-contact-row">
@@ -503,6 +564,7 @@ export default function OrderManagePage({
                 <span className="order-field-label">CẬP NHẬT MÃ VẬN ĐƠN</span>
                 <input
                   type="text"
+                  placeholder="VD: GHN-884129"
                   value={draftTrackingCode}
                   onChange={(event) =>
                     setDetailDrafts((prev) => ({
@@ -521,9 +583,9 @@ export default function OrderManagePage({
                 <button
                   type="button"
                   onClick={() =>
-                    updateOrderFields(
+                    handleSaveShipping(
                       activeOrder.code,
-                      { trackingCode: draftTrackingCode.trim() || activeOrder.trackingCode },
+                      { tracking_code: draftTrackingCode.trim() },
                       'Đã lưu mã vận đơn',
                     )
                   }
@@ -575,9 +637,15 @@ export default function OrderManagePage({
             <button
               type="button"
               onClick={() =>
-                updateOrderFields(
+                handleSaveDetails(
                   activeOrder.code,
-                  { note: draftNote },
+                  {
+                    recipient_name: activeOrder.customer,
+                    recipient_phone: activeOrder.phone,
+                    recipient_email: activeOrder.email,
+                    shipping_address: activeOrder.address,
+                    admin_note: draftNote,
+                  },
                   'Đã lưu ghi chú đơn hàng',
                 )
               }
@@ -614,17 +682,33 @@ export default function OrderManagePage({
   }
 
   if (parsedSubView?.mode === 'edit' && activeOrder && currentEditForm) {
-    const saveAllEdit = (event) => {
+    const saveAllEdit = async (event) => {
       event.preventDefault()
-      updateOrderFields(
-        activeOrder.code,
-        {
-          ...currentEditForm,
-          status: STATUS_LABEL_TO_KEY[currentEditForm.statusLabel] || activeOrder.status,
-        },
-        'Đã lưu thay đổi đơn hàng',
-      )
-      openDetailView(activeOrder)
+      try {
+        await updateAdminOrderApi(activeOrder.code, {
+          recipient_name: currentEditForm.customer,
+          recipient_phone: currentEditForm.phone,
+          recipient_email: currentEditForm.email,
+          shipping_address: currentEditForm.address,
+          carrier: currentEditForm.carrier,
+          tracking_code: currentEditForm.trackingCode,
+          estimated_delivery_date: currentEditForm.estimatedDate || null,
+          admin_note: currentEditForm.note,
+        })
+
+        const targetStatus = STATUS_LABEL_TO_KEY[currentEditForm.statusLabel] || activeOrder.status
+        if (targetStatus !== activeOrder.status) {
+          await updateAdminOrderStatusApi(activeOrder.code, { status: targetStatus })
+        }
+
+        await fetchOrders(currentPage)
+        showToast('Đã lưu thay đổi đơn hàng')
+        openDetailView(activeOrder)
+      } catch (error) {
+        const validationErrors = error.response?.data?.errors
+        const firstError = validationErrors ? Object.values(validationErrors).flat()[0] : null
+        showToast(firstError || error.response?.data?.message || 'Không thể lưu đơn hàng.')
+      }
     }
 
     return (
@@ -642,7 +726,7 @@ export default function OrderManagePage({
                     THÔNG TIN ĐƠN HÀNG
                   </h2>
                   <p className="order-card-subtitle">
-                    Chỉnh sửa sản phẩm, số lượng và chi phí
+                    Sản phẩm, số lượng và chi phí đơn hàng
                   </p>
                 </div>
               </div>
@@ -657,10 +741,8 @@ export default function OrderManagePage({
                   <span className="order-field-label">SẢN PHẨM CHÍNH</span>
                   <input
                     type="text"
+                    readOnly
                     value={currentEditForm.product}
-                    onChange={(event) =>
-                      setEditForm({ ...currentEditForm, product: event.target.value })
-                    }
                     className="order-field-control is-white"
                   />
                 </label>
@@ -668,13 +750,11 @@ export default function OrderManagePage({
 
               <div className="order-edit-grid-2">
                 <label className="order-field">
-                  <span className="order-field-label">GIÁ SẢN PHẨM</span>
+                  <span className="order-field-label">TẠM TÍNH</span>
                   <input
                     type="text"
+                    readOnly
                     value={currentEditForm.productPrice}
-                    onChange={(event) =>
-                      setEditForm({ ...currentEditForm, productPrice: event.target.value })
-                    }
                     className="order-field-control is-strong"
                   />
                 </label>
@@ -683,10 +763,8 @@ export default function OrderManagePage({
                   <span className="order-field-label">PHÍ VẬN CHUYỂN</span>
                   <input
                     type="text"
+                    readOnly
                     value={currentEditForm.shippingFee}
-                    onChange={(event) =>
-                      setEditForm({ ...currentEditForm, shippingFee: event.target.value })
-                    }
                     className="order-field-control is-strong"
                   />
                 </label>
@@ -695,29 +773,6 @@ export default function OrderManagePage({
               <div className="order-breakdown-row is-total">
                 <span>Tổng thanh toán</span>
                 <strong className="is-primary">{currentEditForm.total}</strong>
-              </div>
-
-              <div className="order-card-save-row is-bordered">
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateOrderFields(
-                      activeOrder.code,
-                      {
-                        product: currentEditForm.product,
-                        productPrice: currentEditForm.productPrice,
-                        shippingFee: currentEditForm.shippingFee,
-                      },
-                      'Đã lưu thông tin đơn',
-                    )
-                  }
-                  className="order-save-btn"
-                >
-                  <span className="material-symbols-outlined" aria-hidden="true">
-                    check
-                  </span>
-                  <span>Lưu thông tin đơn</span>
-                </button>
               </div>
             </section>
 
@@ -742,6 +797,7 @@ export default function OrderManagePage({
                   <span className="order-field-label">HỌ VÀ TÊN</span>
                   <input
                     type="text"
+                    required
                     value={currentEditForm.customer}
                     onChange={(event) =>
                       setEditForm({ ...currentEditForm, customer: event.target.value })
@@ -754,6 +810,7 @@ export default function OrderManagePage({
                   <span className="order-field-label">SỐ ĐIỆN THOẠI</span>
                   <input
                     type="text"
+                    required
                     value={currentEditForm.phone}
                     onChange={(event) =>
                       setEditForm({ ...currentEditForm, phone: event.target.value })
@@ -767,6 +824,7 @@ export default function OrderManagePage({
                 <span className="order-field-label">EMAIL</span>
                 <input
                   type="email"
+                  required
                   value={currentEditForm.email}
                   onChange={(event) =>
                     setEditForm({ ...currentEditForm, email: event.target.value })
@@ -779,6 +837,7 @@ export default function OrderManagePage({
                 <span className="order-field-label">ĐỊA CHỈ NHẬN HÀNG</span>
                 <input
                   type="text"
+                  required
                   value={currentEditForm.address}
                   onChange={(event) =>
                     setEditForm({ ...currentEditForm, address: event.target.value })
@@ -791,13 +850,13 @@ export default function OrderManagePage({
                 <button
                   type="button"
                   onClick={() =>
-                    updateOrderFields(
+                    handleSaveDetails(
                       activeOrder.code,
                       {
-                        customer: currentEditForm.customer,
-                        phone: currentEditForm.phone,
-                        email: currentEditForm.email,
-                        address: currentEditForm.address,
+                        recipient_name: currentEditForm.customer,
+                        recipient_phone: currentEditForm.phone,
+                        recipient_email: currentEditForm.email,
+                        shipping_address: currentEditForm.address,
                       },
                       'Đã lưu thông tin khách hàng',
                     )
@@ -823,7 +882,7 @@ export default function OrderManagePage({
                     TRẠNG THÁI &amp; THANH TOÁN
                   </h2>
                   <p className="order-card-subtitle">
-                    Điều chỉnh trạng thái xử lý và kênh thanh toán
+                    Điều chỉnh trạng thái xử lý đơn hàng
                   </p>
                 </div>
               </div>
@@ -845,53 +904,14 @@ export default function OrderManagePage({
                 </select>
               </label>
 
-              <div className="order-edit-grid-2">
-                <label className="order-field">
-                  <span className="order-field-label">KÊNH THANH TOÁN</span>
-                  <select
-                    value={currentEditForm.channel}
-                    onChange={(event) =>
-                      setEditForm({ ...currentEditForm, channel: event.target.value })
-                    }
-                    className="order-field-control"
-                  >
-                    <option value="Stripe">Stripe</option>
-                    <option value="COD">COD</option>
-                  </select>
-                </label>
-
-                <label className="order-field">
-                  <span className="order-field-label">TÌNH TRẠNG THANH TOÁN</span>
-                  <select
-                    value={currentEditForm.paymentStatus}
-                    onChange={(event) =>
-                      setEditForm({ ...currentEditForm, paymentStatus: event.target.value })
-                    }
-                    className="order-field-control"
-                  >
-                    <option value="Đã thanh toán">Đã thanh toán</option>
-                    <option value="Chờ thu hộ">Chờ thu hộ</option>
-                    <option value="Đã hoàn tiền">Đã hoàn tiền</option>
-                    <option value="Đã hủy">Đã hủy</option>
-                  </select>
-                </label>
-              </div>
-
               <div className="order-card-save-row is-bordered">
                 <button
                   type="button"
                   onClick={() =>
-                    updateOrderFields(
+                    handleSaveStatus(
                       activeOrder.code,
-                      {
-                        statusLabel: currentEditForm.statusLabel,
-                        status:
-                          STATUS_LABEL_TO_KEY[currentEditForm.statusLabel] ||
-                          activeOrder.status,
-                        channel: currentEditForm.channel,
-                        paymentStatus: currentEditForm.paymentStatus,
-                      },
-                      'Đã lưu trạng thái & thanh toán',
+                      STATUS_LABEL_TO_KEY[currentEditForm.statusLabel] || activeOrder.status,
+                      'Đã lưu trạng thái đơn hàng',
                     )
                   }
                   className="order-save-btn"
@@ -933,6 +953,7 @@ export default function OrderManagePage({
                   <option value="Giao Hàng Tiết Kiệm (GHTK)">
                     Giao Hàng Tiết Kiệm (GHTK)
                   </option>
+                  <option value="Viettel Post">Viettel Post</option>
                   <option value="Giao hàng nội thành">Giao hàng nội thành</option>
                 </select>
               </label>
@@ -953,7 +974,7 @@ export default function OrderManagePage({
                 <label className="order-field">
                   <span className="order-field-label">DỰ KIẾN GIAO</span>
                   <input
-                    type="text"
+                    type="date"
                     value={currentEditForm.estimatedDate}
                     onChange={(event) =>
                       setEditForm({ ...currentEditForm, estimatedDate: event.target.value })
@@ -967,12 +988,12 @@ export default function OrderManagePage({
                 <button
                   type="button"
                   onClick={() =>
-                    updateOrderFields(
+                    handleSaveShipping(
                       activeOrder.code,
                       {
                         carrier: currentEditForm.carrier,
-                        trackingCode: currentEditForm.trackingCode,
-                        estimatedDate: currentEditForm.estimatedDate,
+                        tracking_code: currentEditForm.trackingCode,
+                        estimated_delivery_date: currentEditForm.estimatedDate || null,
                       },
                       'Đã lưu thông tin vận chuyển',
                     )
@@ -1041,193 +1062,240 @@ export default function OrderManagePage({
     )
   }
 
-  const pendingCount = orders.filter((o) => o.status === 'pending').length
-  const shippingCount = orders.filter((o) => o.status === 'shipping').length
-  const completedCount = orders.filter((o) => o.status === 'completed').length
+  const lastPage = Math.max(1, Number(paginationMeta.last_page ?? 1))
+  const pageNumbers = Array.from({ length: lastPage }, (_, index) => index + 1)
 
   return (
     <div className="order-manage-page">
       <section aria-label="Thống kê đơn hàng" className="order-kpi-grid">
-            <article className="order-kpi-card">
-              <div className="order-kpi-top">
-                <span className="order-kpi-label">Tổng đơn hàng</span>
-                <span className="material-symbols-outlined order-kpi-icon is-primary" aria-hidden="true">
-                  receipt_long
-                </span>
-              </div>
-              <p className="order-kpi-value">{orders.length}</p>
-              <span className="order-kpi-note is-primary">Tổng hợp từ hệ thống</span>
-            </article>
+        <article className="order-kpi-card">
+          <div className="order-kpi-top">
+            <span className="order-kpi-label">Tổng đơn hàng</span>
+            <span className="material-symbols-outlined order-kpi-icon is-primary" aria-hidden="true">
+              receipt_long
+            </span>
+          </div>
+          <p className="order-kpi-value">{counts.all ?? orders.length}</p>
+          <span className="order-kpi-note is-primary">Tổng hợp từ hệ thống</span>
+        </article>
 
-            <article className="order-kpi-card">
-              <div className="order-kpi-top">
-                <span className="order-kpi-label">Chờ xác nhận</span>
-                <span className="material-symbols-outlined order-kpi-icon is-rating" aria-hidden="true">
-                  hourglass_top
-                </span>
-              </div>
-              <p className="order-kpi-value">{pendingCount}</p>
-              <span className="order-kpi-note">Cần xác nhận xử lý</span>
-            </article>
+        <article className="order-kpi-card">
+          <div className="order-kpi-top">
+            <span className="order-kpi-label">Chờ xác nhận</span>
+            <span className="material-symbols-outlined order-kpi-icon is-rating" aria-hidden="true">
+              hourglass_top
+            </span>
+          </div>
+          <p className="order-kpi-value">{counts.pending ?? 0}</p>
+          <span className="order-kpi-note">Cần xác nhận xử lý</span>
+        </article>
 
-            <article className="order-kpi-card">
-              <div className="order-kpi-top">
-                <span className="order-kpi-label">Đang giao hàng</span>
-                <span className="material-symbols-outlined order-kpi-icon is-primary" aria-hidden="true">
-                  local_shipping
-                </span>
-              </div>
-              <p className="order-kpi-value is-primary">{shippingCount}</p>
-              <span className="order-kpi-note">GHN &amp; Giao hàng nội thành</span>
-            </article>
+        <article className="order-kpi-card">
+          <div className="order-kpi-top">
+            <span className="order-kpi-label">Đang giao hàng</span>
+            <span className="material-symbols-outlined order-kpi-icon is-primary" aria-hidden="true">
+              local_shipping
+            </span>
+          </div>
+          <p className="order-kpi-value is-primary">{counts.shipping ?? 0}</p>
+          <span className="order-kpi-note">GHN &amp; Giao hàng nội thành</span>
+        </article>
 
-            <article className="order-kpi-card">
-              <div className="order-kpi-top">
-                <span className="order-kpi-label">Hoàn tất</span>
-                <span className="material-symbols-outlined order-kpi-icon is-primary" aria-hidden="true">
-                  check_circle
-                </span>
-              </div>
-              <p className="order-kpi-value">{completedCount}</p>
-              <span className="order-kpi-note is-primary">Đơn giao thành công</span>
-            </article>
-          </section>
+        <article className="order-kpi-card">
+          <div className="order-kpi-top">
+            <span className="order-kpi-label">Hoàn tất</span>
+            <span className="material-symbols-outlined order-kpi-icon is-primary" aria-hidden="true">
+              check_circle
+            </span>
+          </div>
+          <p className="order-kpi-value">{counts.completed ?? 0}</p>
+          <span className="order-kpi-note is-primary">Đơn giao thành công</span>
+        </article>
+      </section>
 
-          <section aria-label="Bộ lọc và tìm kiếm đơn hàng" className="order-filter-bar">
-            <div className="order-filter-pills" role="group" aria-label="Lọc trạng thái đơn hàng">
-              {ORDER_FILTERS.map((filter) => {
-                const isActive = orderStatusFilter === filter.key
-                const label =
-                  filter.key === 'all' ? `${filter.label} (${orders.length})` : filter.label
-                return (
-                  <button
-                    key={filter.key}
-                    type="button"
-                    onClick={() => setOrderStatusFilter(filter.key)}
-                    className={`order-filter-pill ${isActive ? 'is-active' : ''}`}
-                  >
-                    {label}
-                  </button>
-                )
-              })}
-            </div>
+      <section aria-label="Bộ lọc và tìm kiếm đơn hàng" className="order-filter-bar">
+        <div className="order-filter-pills" role="group" aria-label="Lọc trạng thái đơn hàng">
+          {ORDER_FILTERS.map((filter) => {
+            const isActive = orderStatusFilter === filter.key
+            const label =
+              filter.key === 'all' ? `${filter.label} (${counts.all ?? orders.length})` : filter.label
+            return (
+              <button
+                key={filter.key}
+                type="button"
+                onClick={() => {
+                  setOrderStatusFilter(filter.key)
+                  setCurrentPage(1)
+                }}
+                className={`order-filter-pill ${isActive ? 'is-active' : ''}`}
+              >
+                {label}
+              </button>
+            )
+          })}
+        </div>
 
-            <div className="order-search-field">
-              <span className="material-symbols-outlined order-search-icon" aria-hidden="true">
-                search
-              </span>
-              <input
-                type="search"
-                value={orderSearchQuery}
-                onChange={(event) => setOrderSearchQuery(event.target.value)}
-                placeholder="Tìm mã đơn, tên khách hàng..."
-                aria-label="Tìm đơn hàng"
-                className="order-search-input"
-              />
-            </div>
-          </section>
+        <div className="order-search-field">
+          <span className="material-symbols-outlined order-search-icon" aria-hidden="true">
+            search
+          </span>
+          <input
+            type="search"
+            value={orderSearchQuery}
+            onChange={(event) => {
+              setOrderSearchQuery(event.target.value)
+              setCurrentPage(1)
+            }}
+            placeholder="Tìm mã đơn, tên khách hàng..."
+            aria-label="Tìm đơn hàng"
+            className="order-search-input"
+          />
+        </div>
+      </section>
 
-          <section aria-label="Danh sách đơn hàng" className="order-table-card">
-            <div
-              tabIndex={0}
-              role="region"
-              aria-label="Bảng đơn hàng"
-              className="order-table-region"
-            >
-              <table className="order-table">
-                <thead>
-                  <tr>
-                    <th>Mã đơn</th>
-                    <th>Khách hàng</th>
-                    <th>Sản phẩm chính</th>
-                    <th>Tổng tiền</th>
-                    <th>Kênh TT</th>
-                    <th>Trạng thái</th>
-                    <th className="is-right">Thao tác</th>
+      <section aria-label="Danh sách đơn hàng" className="order-table-card">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Bảng đơn hàng"
+          className="order-table-region"
+        >
+          <table className="order-table">
+            <thead>
+              <tr>
+                <th>Mã đơn</th>
+                <th>Khách hàng</th>
+                <th>Sản phẩm chính</th>
+                <th>Tổng tiền</th>
+                <th>Kênh TT</th>
+                <th>Trạng thái</th>
+                <th className="is-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading ? (
+                <tr>
+                  <td colSpan={7} className="order-empty-cell">
+                    Đang tải danh sách đơn hàng...
+                  </td>
+                </tr>
+              ) : orders.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="order-empty-cell">
+                    Không tìm thấy đơn hàng phù hợp với bộ lọc hiện tại.
+                  </td>
+                </tr>
+              ) : (
+                orders.map((order) => (
+                  <tr key={order.code}>
+                    <td data-label="Mã đơn" className="order-code-cell">
+                      #{order.code}
+                    </td>
+                    <td data-label="Khách hàng">
+                      <div className="order-customer-cell">
+                        <span className="order-customer-name">{order.customer}</span>
+                        <span className="order-customer-phone">{order.phone}</span>
+                      </div>
+                    </td>
+                    <td data-label="Sản phẩm chính" className="order-product-cell">
+                      {order.product}
+                    </td>
+                    <td data-label="Tổng tiền" className="order-total-cell">
+                      {order.total}
+                    </td>
+                    <td data-label="Kênh TT">
+                      <span
+                        className={`order-channel-text ${
+                          order.channel === 'Stripe' ? 'is-stripe' : ''
+                        }`}
+                      >
+                        {order.channel}
+                      </span>
+                    </td>
+                    <td data-label="Trạng thái">
+                      <span
+                        className={`order-status-pill is-${
+                          order.status === 'completed' ? 'delivered' : order.status
+                        }`}
+                      >
+                        {order.statusLabel}
+                      </span>
+                    </td>
+                    <td data-label="Thao tác" className="is-right">
+                      <div className="order-row-actions">
+                        <button
+                          type="button"
+                          onClick={() => openDetailView(order)}
+                          aria-label={`Xem chi tiết đơn ${order.code}`}
+                          title="Xem chi tiết"
+                          className="order-icon-btn"
+                        >
+                          <span className="material-symbols-outlined" aria-hidden="true">
+                            visibility
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditView(order)}
+                          aria-label={`Chỉnh sửa đơn ${order.code}`}
+                          title="Chỉnh sửa đơn hàng"
+                          className="order-icon-btn is-edit"
+                        >
+                          <span className="material-symbols-outlined" aria-hidden="true">
+                            edit
+                          </span>
+                        </button>
+                      </div>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {isLoading ? (
-                    <tr>
-                      <td colSpan={7} className="order-empty-cell">
-                        Đang tải danh sách đơn hàng...
-                      </td>
-                    </tr>
-                  ) : filteredOrders.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="order-empty-cell">
-                        Không tìm thấy đơn hàng phù hợp với bộ lọc hiện tại.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredOrders.map((order) => (
-                      <tr key={order.code}>
-                        <td data-label="Mã đơn" className="order-code-cell">
-                          #{order.code}
-                        </td>
-                        <td data-label="Khách hàng">
-                          <div className="order-customer-cell">
-                            <span className="order-customer-name">{order.customer}</span>
-                            <span className="order-customer-phone">{order.phone}</span>
-                          </div>
-                        </td>
-                        <td data-label="Sản phẩm chính" className="order-product-cell">
-                          {order.product}
-                        </td>
-                        <td data-label="Tổng tiền" className="order-total-cell">
-                          {order.total}
-                        </td>
-                        <td data-label="Kênh TT">
-                          <span
-                            className={`order-channel-text ${
-                              order.channel === 'Stripe' ? 'is-stripe' : ''
-                            }`}
-                          >
-                            {order.channel}
-                          </span>
-                        </td>
-                        <td data-label="Trạng thái">
-                          <span
-                            className={`order-status-pill is-${
-                              order.status === 'completed' ? 'delivered' : order.status
-                            }`}
-                          >
-                            {order.statusLabel}
-                          </span>
-                        </td>
-                        <td data-label="Thao tác" className="is-right">
-                          <div className="order-row-actions">
-                            <button
-                              type="button"
-                              onClick={() => openDetailView(order)}
-                              aria-label={`Xem chi tiết đơn ${order.code}`}
-                              title="Xem chi tiết"
-                              className="order-icon-btn"
-                            >
-                              <span className="material-symbols-outlined" aria-hidden="true">
-                                visibility
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditView(order)}
-                              aria-label={`Chỉnh sửa đơn ${order.code}`}
-                              title="Chỉnh sửa đơn hàng"
-                              className="order-icon-btn is-edit"
-                            >
-                              <span className="material-symbols-outlined" aria-hidden="true">
-                                edit
-                              </span>
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {lastPage > 1 && (
+          <div className="prod-pagination" style={{ padding: '12px 16px' }}>
+            <p className="prod-pagination__summary">
+              Hiển thị {orders.length} trên {paginationMeta.total ?? counts.all} đơn hàng
+            </p>
+            <div className="prod-pagination__controls">
+              <button
+                type="button"
+                aria-label="Trang trước"
+                className="prod-page-btn"
+                disabled={currentPage <= 1}
+                onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+              >
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  chevron_left
+                </span>
+              </button>
+              {pageNumbers.map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  className={`prod-page-btn ${currentPage === page ? 'prod-page-btn--active' : ''}`}
+                  onClick={() => setCurrentPage(page)}
+                >
+                  {page}
+                </button>
+              ))}
+              <button
+                type="button"
+                aria-label="Trang sau"
+                className="prod-page-btn"
+                disabled={currentPage >= lastPage}
+                onClick={() => setCurrentPage((prev) => Math.min(lastPage, prev + 1))}
+              >
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  chevron_right
+                </span>
+              </button>
             </div>
-          </section>
+          </div>
+        )}
+      </section>
 
       {toastMessage && (
         <div role="status" aria-live="polite" className="order-toast">

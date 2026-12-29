@@ -121,6 +121,55 @@ class WarrantyController extends Controller
     }
 
     /**
+     * Update warranty duration and policy note for a product.
+     */
+    public function update(Request $request, int $productId): JsonResponse
+    {
+        $product = Product::query()
+            ->with([
+                'brand',
+                'subcategory.category',
+                'primaryImage',
+                'images' => fn ($q) => $q->orderByDesc('is_primary')->orderBy('id'),
+            ])
+            ->find($productId);
+
+        if (! $product) {
+            return response()->json([
+                'message' => 'Không tìm thấy sản phẩm.',
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'warranty_months' => ['nullable', 'integer', 'min:0', 'max:120'],
+            'warranty_note' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'warranty_months.integer' => 'Thời hạn bảo hành phải là số nguyên.',
+            'warranty_months.min' => 'Thời hạn bảo hành không hợp lệ.',
+        ]);
+
+        $months = $validated['warranty_months'] ?? null;
+        $normalizedMonths = ($months !== null && (int) $months > 0) ? (int) $months : null;
+
+        $product->update([
+            'warranty_months' => $normalizedMonths,
+            'warranty_note' => $normalizedMonths !== null && filled($validated['warranty_note'] ?? null)
+                ? trim((string) $validated['warranty_note'])
+                : null,
+        ]);
+
+        return response()->json([
+            'message' => 'Đã cập nhật chính sách bảo hành.',
+            'data' => $this->formatWarranty($product->fresh([
+                'brand',
+                'subcategory.category',
+                'primaryImage',
+                'images' => fn ($q) => $q->orderByDesc('is_primary')->orderBy('id'),
+            ])),
+        ]);
+    }
+
+    /**
      * Format product warranty payload.
      *
      * @return array<string, mixed>

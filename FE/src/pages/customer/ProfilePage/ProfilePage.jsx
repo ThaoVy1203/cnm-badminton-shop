@@ -20,14 +20,17 @@ function ProfilePage({
   currentUser,
   addresses = [],
   onAddAddress,
+  onUpdateAddress,
+  onDeleteAddress,
   onSetDefaultAddress,
   onUpdateProfile,
+  onUpdatePassword,
   onLogout,
   onNavigate,
 }) {
   // Personal info state
   const [profileForm, setProfileForm] = useState({
-    fullName: currentUser?.fullName || '',
+    fullName: currentUser?.fullName || currentUser?.name || '',
     phone: currentUser?.phone || '',
     email: currentUser?.email || '',
     dob: currentUser?.dob || '',
@@ -37,10 +40,16 @@ function ProfilePage({
     fullName: profileForm.fullName || currentUser?.username || 'Khách hàng',
     email: profileForm.email,
   })
-  const [profileFeedback, setProfileFeedback] = useState('')
+  const [profileFeedback, setProfileFeedback] = useState(null)
+  const [isSavingProfile, setIsSavingProfile] = useState(false)
+
+  const isSettingInitialPassword =
+    Boolean(currentUser?.provider) && currentUser?.has_password !== true
 
   // Addresses form state
   const [showAddAddress, setShowAddAddress] = useState(false)
+  const [editingAddressId, setEditingAddressId] = useState(null)
+  const [addressFeedback, setAddressFeedback] = useState(null)
   const [newAddress, setNewAddress] = useState({
     recipient: '',
     phone: '',
@@ -54,37 +63,96 @@ function ProfilePage({
     confirmPassword: '',
   })
   const [passwordFeedback, setPasswordFeedback] = useState(null)
+  const [isSavingPassword, setIsSavingPassword] = useState(false)
 
   const currentTabMeta =
     PROFILE_TABS.find((tab) => tab.id === activeTab) || PROFILE_TABS[0]
 
-  const handleSaveProfile = (event) => {
+  const handleSaveProfile = async (event) => {
     event.preventDefault()
+    if (isSavingProfile) return
+
     const fullName = profileForm.fullName.trim()
     const email = profileForm.email.trim()
-    setSidebarInfo({ fullName, email })
-    setProfileFeedback('Đã lưu thay đổi thông tin cá nhân.')
-    onUpdateProfile?.({ ...profileForm, fullName, email })
+    setProfileFeedback(null)
+    setIsSavingProfile(true)
+
+    try {
+      const result = await onUpdateProfile?.({ ...profileForm, fullName, email })
+      if (result?.ok === false) {
+        setProfileFeedback({ type: 'error', text: result.message })
+        return
+      }
+      setSidebarInfo({ fullName, email })
+      setProfileFeedback({
+        type: 'success',
+        text: result?.message || 'Đã lưu thay đổi thông tin cá nhân.',
+      })
+    } finally {
+      setIsSavingProfile(false)
+    }
   }
 
-  const handleAddAddress = (event) => {
+  const handleStartAddAddress = () => {
+    setEditingAddressId(null)
+    setNewAddress({ recipient: '', phone: '', detail: '' })
+    setAddressFeedback(null)
+    setShowAddAddress((prev) => !prev)
+  }
+
+  const handleStartEditAddress = (addr) => {
+    setEditingAddressId(addr.id)
+    setNewAddress({
+      recipient: addr.recipient || '',
+      phone: addr.phone || '',
+      detail: addr.detail || '',
+    })
+    setAddressFeedback(null)
+    setShowAddAddress(true)
+  }
+
+  const handleSaveAddress = async (event) => {
     event.preventDefault()
     const recipient = newAddress.recipient.trim()
     const phone = newAddress.phone.trim()
     const detail = newAddress.detail.trim()
     if (!recipient || !phone || !detail) return
 
-    onAddAddress?.({ recipient, phone, detail })
+    setAddressFeedback(null)
+    const result = editingAddressId
+      ? await onUpdateAddress?.(editingAddressId, { recipient, phone, detail })
+      : await onAddAddress?.({ recipient, phone, detail })
+
+    if (result?.ok === false) {
+      setAddressFeedback({ type: 'error', text: result.message })
+      return
+    }
+
     setNewAddress({ recipient: '', phone: '', detail: '' })
+    setEditingAddressId(null)
     setShowAddAddress(false)
   }
 
-  const handleSetDefaultAddress = (addressId) => {
-    onSetDefaultAddress?.(addressId)
+  const handleSetDefaultAddress = async (addressId) => {
+    setAddressFeedback(null)
+    const result = await onSetDefaultAddress?.(addressId)
+    if (result?.ok === false) {
+      setAddressFeedback({ type: 'error', text: result.message })
+    }
   }
 
-  const handleSavePassword = (event) => {
+  const handleDeleteAddress = async (addressId) => {
+    setAddressFeedback(null)
+    const result = await onDeleteAddress?.(addressId)
+    if (result?.ok === false) {
+      setAddressFeedback({ type: 'error', text: result.message })
+    }
+  }
+
+  const handleSavePassword = async (event) => {
     event.preventDefault()
+    if (isSavingPassword) return
+
     if (passwordForm.newPassword.length < 8) {
       setPasswordFeedback({
         type: 'error',
@@ -99,11 +167,37 @@ function ProfilePage({
       })
       return
     }
-    setPasswordFeedback({
-      type: 'success',
-      text: 'Đã cập nhật mật khẩu mới thành công.',
-    })
-    setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
+
+    setPasswordFeedback(null)
+    setIsSavingPassword(true)
+
+    try {
+      const result = await onUpdatePassword?.({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+        confirmPassword: passwordForm.confirmPassword,
+      })
+
+      if (result?.ok === false) {
+        setPasswordFeedback({
+          type: 'error',
+          text: result.message || 'Không thể cập nhật mật khẩu.',
+        })
+        return
+      }
+
+      setPasswordFeedback({
+        type: 'success',
+        text:
+          result?.message ||
+          (isSettingInitialPassword
+            ? 'Đã thiết lập mật khẩu đăng nhập thành công.'
+            : 'Đã cập nhật mật khẩu mới thành công.'),
+      })
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
+    } finally {
+      setIsSavingPassword(false)
+    }
   }
 
   return (
@@ -138,8 +232,11 @@ function ProfilePage({
                 <h2 className="profile-summary__name" title={sidebarInfo.fullName}>
                   {sidebarInfo.fullName}
                 </h2>
-                <p className="profile-summary__email" title={sidebarInfo.email}>
-                  {sidebarInfo.email}
+                <p
+                  className="profile-summary__email"
+                  title={sidebarInfo.email || currentUser?.username || ''}
+                >
+                  {sidebarInfo.email || currentUser?.username || 'Chưa có email'}
                 </p>
               </div>
             </div>
@@ -214,7 +311,6 @@ function ProfilePage({
                       <input
                         id="profile-phone"
                         type="tel"
-                        required
                         value={profileForm.phone}
                         onChange={(event) =>
                           setProfileForm((prev) => ({ ...prev, phone: event.target.value }))
@@ -232,7 +328,8 @@ function ProfilePage({
                       <input
                         id="profile-email"
                         type="email"
-                        required
+                        required={!currentUser?.provider}
+                        placeholder="example@gmail.com"
                         value={profileForm.email}
                         onChange={(event) =>
                           setProfileForm((prev) => ({ ...prev, email: event.target.value }))
@@ -283,13 +380,16 @@ function ProfilePage({
                         ))}
                       </div>
 
-                      <button type="submit" className="profile-submit-btn">
-                        Lưu thay đổi
+                      <button type="submit" className="profile-submit-btn" disabled={isSavingProfile}>
+                        {isSavingProfile ? 'Đang lưu...' : 'Lưu thay đổi'}
                       </button>
                     </div>
                     {profileFeedback && (
-                      <p className="profile-feedback" role="status">
-                        {profileFeedback}
+                      <p
+                        className={`profile-feedback ${profileFeedback.type === 'error' ? 'profile-feedback--error' : ''}`}
+                        role="status"
+                      >
+                        {profileFeedback.text}
                       </p>
                     )}
                   </div>
@@ -310,7 +410,7 @@ function ProfilePage({
                   <button
                     type="button"
                     className="profile-add-btn"
-                    onClick={() => setShowAddAddress((prev) => !prev)}
+                    onClick={handleStartAddAddress}
                   >
                     <span className="material-symbols-outlined" aria-hidden="true">
                       add
@@ -319,8 +419,17 @@ function ProfilePage({
                   </button>
                 </div>
 
+                {addressFeedback && (
+                  <p
+                    className={`profile-feedback ${addressFeedback.type === 'error' ? 'profile-feedback--error' : ''}`}
+                    role="status"
+                  >
+                    {addressFeedback.text}
+                  </p>
+                )}
+
                 {showAddAddress && (
-                  <form className="address-form" onSubmit={handleAddAddress}>
+                  <form className="address-form" onSubmit={handleSaveAddress}>
                     <div className="profile-grid-2">
                       <input
                         type="text"
@@ -357,7 +466,10 @@ function ProfilePage({
                       <button
                         type="button"
                         className="address-form__btn address-form__btn--cancel"
-                        onClick={() => setShowAddAddress(false)}
+                        onClick={() => {
+                          setShowAddAddress(false)
+                          setEditingAddressId(null)
+                        }}
                       >
                         Hủy
                       </button>
@@ -365,7 +477,7 @@ function ProfilePage({
                         type="submit"
                         className="address-form__btn address-form__btn--save"
                       >
-                        Lưu địa chỉ
+                        {editingAddressId ? 'Cập nhật địa chỉ' : 'Lưu địa chỉ'}
                       </button>
                     </div>
                   </form>
@@ -388,15 +500,31 @@ function ProfilePage({
                         <p className="address-card__detail">{addr.detail}</p>
                       </div>
 
-                      {!addr.isDefault && (
+                      <div className="address-card__actions">
+                        {!addr.isDefault && (
+                          <button
+                            type="button"
+                            className="address-card__default-btn"
+                            onClick={() => handleSetDefaultAddress(addr.id)}
+                          >
+                            Đặt mặc định
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="address-card__default-btn"
-                          onClick={() => handleSetDefaultAddress(addr.id)}
+                          onClick={() => handleStartEditAddress(addr)}
                         >
-                          Đặt mặc định
+                          Sửa
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          className="address-card__default-btn address-card__delete-btn"
+                          onClick={() => handleDeleteAddress(addr.id)}
+                        >
+                          Xóa
+                        </button>
+                      </div>
                     </article>
                   ))}
                 </div>
@@ -407,32 +535,40 @@ function ProfilePage({
             {activeTab === 'password' && (
               <section className="profile-card">
                 <div className="profile-card__head">
-                  <h2 className="profile-card__title">Bảo mật &amp; Đổi mật khẩu</h2>
+                  <h2 className="profile-card__title">
+                    {isSettingInitialPassword
+                      ? 'Thiết lập mật khẩu đăng nhập'
+                      : 'Bảo mật & Đổi mật khẩu'}
+                  </h2>
                   <p className="profile-card__desc">
-                    Sử dụng mật khẩu tối thiểu 8 ký tự để bảo vệ tài khoản của bạn.
+                    {isSettingInitialPassword
+                      ? `Tài khoản của bạn đăng nhập qua ${currentUser?.provider === 'facebook' ? 'Facebook' : 'Google'} và chưa có mật khẩu riêng. Bạn có thể thiết lập mật khẩu (tối thiểu 8 ký tự) để đăng nhập thêm bằng tên đăng nhập/email.`
+                      : 'Sử dụng mật khẩu tối thiểu 8 ký tự để bảo vệ tài khoản của bạn.'}
                   </p>
                 </div>
 
                 <form className="profile-form" onSubmit={handleSavePassword}>
-                  <div className="profile-field">
-                    <label htmlFor="current-password" className="profile-field__label">
-                      Mật khẩu hiện tại
-                    </label>
-                    <input
-                      id="current-password"
-                      type="password"
-                      required
-                      placeholder="••••••••"
-                      value={passwordForm.currentPassword}
-                      onChange={(event) =>
-                        setPasswordForm((prev) => ({
-                          ...prev,
-                          currentPassword: event.target.value,
-                        }))
-                      }
-                      className="profile-field__input"
-                    />
-                  </div>
+                  {!isSettingInitialPassword && (
+                    <div className="profile-field">
+                      <label htmlFor="current-password" className="profile-field__label">
+                        Mật khẩu hiện tại
+                      </label>
+                      <input
+                        id="current-password"
+                        type="password"
+                        required
+                        placeholder="••••••••"
+                        value={passwordForm.currentPassword}
+                        onChange={(event) =>
+                          setPasswordForm((prev) => ({
+                            ...prev,
+                            currentPassword: event.target.value,
+                          }))
+                        }
+                        className="profile-field__input"
+                      />
+                    </div>
+                  )}
 
                   <div className="profile-grid-2">
                     <div className="profile-field">
@@ -487,8 +623,13 @@ function ProfilePage({
                     <button
                       type="submit"
                       className="profile-submit-btn profile-submit-btn--right"
+                      disabled={isSavingPassword}
                     >
-                      Cập nhật mật khẩu
+                      {isSavingPassword
+                        ? 'Đang lưu...'
+                        : isSettingInitialPassword
+                          ? 'Thiết lập mật khẩu'
+                          : 'Cập nhật mật khẩu'}
                     </button>
                   </div>
                 </form>

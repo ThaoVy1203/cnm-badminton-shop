@@ -48,6 +48,28 @@ class CartOrderTest extends TestCase
         ];
     }
 
+    public function test_explicit_order_preserves_cart_and_admin_cancellation_restores_stock_once(): void
+    {
+        Sanctum::actingAs($this->customer);
+        $payload = $this->checkout($this->add());
+        unset($payload['cart_version']);
+        $payload['items'] = [['product_variant_id' => $this->variant->id, 'quantity' => 2]];
+        $sold = $this->variant->product->sold_count;
+        $order = $this->postJson('/api/orders', $payload)->assertCreated()->json('data');
+        $code = $order['code'];
+        $this->getJson('/api/cart')->assertJsonPath('data.summary.total_qty', 1);
+        $this->assertSame(3, $this->variant->fresh()->stock_quantity);
+        $this->assertSame($sold + 2, $this->variant->product->fresh()->sold_count);
+
+        Sanctum::actingAs(User::factory()->create(['role' => 'admin']));
+        $url = "/api/admin/orders/{$code}/status";
+        $this->patchJson($url, ['status' => 'cancelled'])->assertOk();
+        $this->patchJson($url, ['status' => 'cancelled'])->assertOk();
+        $this->assertSame(5, $this->variant->fresh()->stock_quantity);
+        $this->assertSame($sold, $this->variant->product->fresh()->sold_count);
+        $this->assertDatabaseHas('orders', ['id' => $order['id'], 'stock_reserved' => false]);
+    }
+
     public function test_cart_merges_variants_validates_stock_and_restricts_access(): void
     {
         $this->getJson('/api/cart')->assertUnauthorized();

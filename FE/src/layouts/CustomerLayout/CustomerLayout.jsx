@@ -26,6 +26,7 @@ function CustomerLayout({
   onSearchChange,
   onSearchSubmit,
   onNavigate,
+  onNavigateAdmin,
   onLogout,
   isChatOpen: controlledChatOpen,
   onSetChatOpen,
@@ -65,6 +66,7 @@ function CustomerLayout({
         onSearchChange={onSearchChange}
         onSearchSubmit={onSearchSubmit}
         onNavigate={onNavigate}
+        onNavigateAdmin={onNavigateAdmin}
         onLogout={onLogout}
       />
 

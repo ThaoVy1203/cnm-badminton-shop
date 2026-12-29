@@ -54,6 +54,14 @@ class CartService
         });
     }
 
+    public function clear(User $user): void
+    {
+        DB::transaction(function () use ($user) {
+            $cart = $user->cart()->lockForUpdate()->first();
+            $cart?->items()->delete();
+        }, 3);
+    }
+
     public function change(User $user, int $id, ?int $quantity): void
     {
         DB::transaction(function () use ($user, $id, $quantity) {
@@ -91,19 +99,33 @@ class CartService
 
     public function direct(int $variantId, int $quantity, bool $checkout = false): array
     {
-        $variant = ProductVariant::query()
+        return $this->explicitItems([['product_variant_id' => $variantId, 'quantity' => $quantity]], null, $checkout);
+    }
+
+    public function explicitItems(array $rows, ?string $code, bool $checkout = true): array
+    {
+        $variants = ProductVariant::query()->orderBy('id')
             ->when($checkout, fn ($q) => $q->lockForUpdate())
             ->with([
                 'color', 'size',
                 'product' => fn ($q) => $q->when($checkout, fn ($q) => $q->lockForUpdate()),
                 'product.brand', 'product.primaryImage', 'product.images',
-            ])->findOrFail($variantId);
+            ])->findMany(array_column($rows, 'product_variant_id'))->keyBy('id');
 
-        $item = new CartItem(['quantity' => $quantity]);
-        $item->is_selected = true;
-        $item->setRelation('productVariant', $variant);
+        $items = [];
+        foreach ($rows as $row) {
+            $variant = $variants->get($row['product_variant_id']);
+            abort_unless($variant, 404);
+            $quantity = $row['quantity'];
 
-        return $this->price([$item], null, null, true);
+            $item = new CartItem(['quantity' => $quantity]);
+            $item->is_selected = true;
+            $item->setRelation('productVariant', $variant);
+
+            $items[] = $item;
+        }
+
+        return $this->price($items, null, $code, true);
     }
 
     /** @param iterable<CartItem> $lines */

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CartItem;
 use App\Models\Coupon;
 use App\Models\Order;
+use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -17,14 +18,16 @@ class OrderService
     public function place(User $user, array $data): Order
     {
         return DB::transaction(function () use ($user, $data) {
-            $cart = isset($data['buy_now'])
-                ? $this->carts->direct($data['buy_now']['product_variant_id'], $data['buy_now']['quantity'], true)
-                : $this->carts->summary($user, $data['coupon_code'] ?? null, true);
+            $cart = match (true) {
+                isset($data['buy_now']) => $this->carts->direct($data['buy_now']['product_variant_id'], $data['buy_now']['quantity'], true),
+                isset($data['items']) => $this->carts->explicitItems($data['items'], $data['coupon_code'] ?? null),
+                default => $this->carts->summary($user, $data['coupon_code'] ?? null, true),
+            };
             $summary = $cart['summary'];
             if (! $cart['items'] || $summary['total'] <= 0) {
                 throw ValidationException::withMessages(['items' => 'Vui lòng chọn sản phẩm có giá trị thanh toán lớn hơn 0.']);
             }
-            abort_if($cart['version'] !== $data['cart_version'], 409, 'Giỏ hàng hoặc giá đã thay đổi. Vui lòng kiểm tra lại giỏ hàng.');
+            abort_if(isset($data['cart_version']) && $cart['version'] !== $data['cart_version'], 409, 'Giỏ hàng hoặc giá đã thay đổi. Vui lòng kiểm tra lại giỏ hàng.');
             $order = $user->orders()->create([
                 'recipient_name' => $data['recipient_name'],
                 'recipient_phone' => $data['recipient_phone'],
@@ -51,6 +54,7 @@ class OrderService
                     'unit_price' => $item['unit_price'],
                     'line_total' => $item['line_total'],
                 ]);
+                Product::whereKey($item['product_id'])->increment('sold_count', $item['quantity']);
                 $updated = ProductVariant::whereKey($item['product_variant_id'])
                     ->where('stock_quantity', '>=', $item['quantity'])
                     ->decrement('stock_quantity', $item['quantity']);
@@ -76,6 +80,22 @@ class OrderService
         }, 3);
     }
 
+    /** Call within the transaction holding the order lock. */
+    public function releaseStock(Order $order): void
+    {
+        if ($order->stock_reserved) {
+            foreach ($order->items()->with('productVariant')->orderBy('product_variant_id')->get() as $item) {
+                if ($item->product_variant_id) {
+                    Product::whereKey($item->productVariant?->product_id)->where('sold_count', '>=', $item->quantity)->decrement('sold_count', $item->quantity);
+                    ProductVariant::whereKey($item->product_variant_id)->increment('stock_quantity', $item->quantity);
+                }
+            }
+            if ($order->coupon_id) {
+                Coupon::whereKey($order->coupon_id)->where('used_count', '>', 0)->decrement('used_count');
+            }
+        }
+    }
+
     public function cancel(User $user, int $id, string $reason): void
     {
         DB::transaction(function () use ($user, $id, $reason) {
@@ -84,16 +104,7 @@ class OrderService
             abort_if($order->status !== 'pending' || $payments->contains('status', 'succeeded')
                 || $payments->contains('method', 'stripe'), 409, 'Đơn này không thể tự hủy. Vui lòng liên hệ cửa hàng.');
 
-            if ($order->stock_reserved) {
-                foreach ($order->items()->orderBy('product_variant_id')->get() as $item) {
-                    if ($item->product_variant_id) {
-                        ProductVariant::whereKey($item->product_variant_id)->increment('stock_quantity', $item->quantity);
-                    }
-                }
-                if ($order->coupon_id) {
-                    Coupon::whereKey($order->coupon_id)->where('used_count', '>', 0)->decrement('used_count');
-                }
-            }
+            $this->releaseStock($order);
             $order->update([
                 'status' => 'cancelled', 'cancelled_at' => now(),
                 'cancel_reason' => $reason, 'stock_reserved' => false,

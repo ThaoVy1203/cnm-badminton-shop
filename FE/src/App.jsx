@@ -4,12 +4,18 @@ import {
   getMeApi,
   getSocialErrorMessage,
   logoutApi,
+  updateMeApi,
+  updatePasswordApi,
 } from './api/authApi'
 import { clearAuthToken, getAuthToken, setAuthToken } from './api/axios'
 import {
+  createAddressApi,
+  deleteAddressApi,
   getAddressesApi,
   getCartApi,
   getOrdersApi,
+  setDefaultAddressApi,
+  updateAddressApi,
 } from './api/customerApi'
 import { useShopping } from './api/useShopping'
 import { ADMIN_NAV_ITEMS } from './data/adminNav'
@@ -81,6 +87,14 @@ function normalizeUser(apiUser) {
     ...apiUser,
     fullName: apiUser.fullName || apiUser.name || apiUser.username,
   }
+}
+
+function extractApiError(error, fallback) {
+  const validationErrors = error?.response?.data?.errors
+  const firstValidationError = validationErrors
+    ? Object.values(validationErrors).flat()[0]
+    : null
+  return firstValidationError || error?.response?.data?.message || fallback
 }
 
 function getRouteFromHash() {
@@ -166,6 +180,9 @@ function getRouteFromHash() {
       socialCode: code,
     }
   }
+  if (hash.startsWith('#/forgot-password')) {
+    return { ...DEFAULT_ROUTE, page: 'forgot-password' }
+  }
   if (hash.startsWith('#/login') || hash.startsWith('#/account')) {
     const queryIndex = hash.indexOf('?')
     const params = new URLSearchParams(queryIndex !== -1 ? hash.slice(queryIndex + 1) : '')
@@ -220,6 +237,7 @@ function buildHash({
     return '#/profile'
   }
   if (page === 'notifications') return '#/notifications'
+  if (page === 'forgot-password') return '#/forgot-password'
   if (page === 'login' || page === 'account') return '#/login'
   if (page === 'register') return '#/register'
   return '#/home'
@@ -452,7 +470,7 @@ function App() {
         return
       }
 
-      if ((page === 'login' || page === 'register') && !currentUser) {
+      if ((page === 'login' || page === 'register' || page === 'forgot-password') && !currentUser) {
         setAuthNotice('')
         setAuthNoticeType('info')
       }
@@ -504,20 +522,44 @@ function App() {
   )
 
   const handleUpdateProfile = useCallback(
-    (updated) => {
-      setCurrentUser((prev) =>
-        prev
-          ? {
-              ...prev,
-              email: updated.email,
-              fullName: updated.fullName,
-              phone: updated.phone,
-              dob: updated.dob,
-              gender: updated.gender,
-            }
-          : prev,
-      )
-      showToast('Đã cập nhật thông tin cá nhân.')
+    async (updated) => {
+      try {
+        const data = await updateMeApi({
+          name: updated.fullName,
+          phone: updated.phone,
+          email: updated.email,
+          dob: updated.dob,
+          gender: updated.gender,
+        })
+        setCurrentUser(normalizeUser(data.user))
+        showToast(data.message || 'Đã cập nhật thông tin cá nhân.')
+        return { ok: true, message: data.message }
+      } catch (error) {
+        const message = extractApiError(error, 'Không thể cập nhật thông tin cá nhân.')
+        showToast(message)
+        return { ok: false, message }
+      }
+    },
+    [showToast],
+  )
+
+  const handleUpdatePassword = useCallback(
+    async ({ currentPassword, newPassword, confirmPassword }) => {
+      try {
+        const data = await updatePasswordApi({
+          currentPassword,
+          password: newPassword,
+          passwordConfirmation: confirmPassword,
+        })
+        setCurrentUser(normalizeUser(data.user))
+        showToast(data.message || 'Đã cập nhật mật khẩu thành công.')
+        return { ok: true, message: data.message }
+      } catch (error) {
+        return {
+          ok: false,
+          message: extractApiError(error, 'Không thể cập nhật mật khẩu.'),
+        }
+      }
     },
     [showToast],
   )
@@ -561,24 +603,73 @@ function App() {
     }
   }, [pushRoute, showToast])
 
-  const handleAddAddress = useCallback(({ recipient, phone, detail }) => {
-    setAddresses((prev) => [
-      ...prev,
-      {
-        id: Date.now(),
-        recipient,
-        phone,
-        detail,
-        isDefault: prev.length === 0,
-      },
-    ])
-  }, [])
+  const handleAddAddress = useCallback(
+    async ({ recipient, phone, detail }) => {
+      try {
+        const data = await createAddressApi({
+          recipientName: recipient,
+          phone,
+          addressDetail: detail,
+        })
+        const refreshed = await getAddressesApi()
+        setAddresses(refreshed)
+        showToast(data.message || 'Đã thêm địa chỉ giao hàng mới.')
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, message: extractApiError(error, 'Không thể thêm địa chỉ.') }
+      }
+    },
+    [showToast],
+  )
 
-  const handleSetDefaultAddress = useCallback((addressId) => {
-    setAddresses((prev) =>
-      prev.map((addr) => ({ ...addr, isDefault: addr.id === addressId })),
-    )
-  }, [])
+  const handleUpdateAddress = useCallback(
+    async (addressId, { recipient, phone, detail }) => {
+      try {
+        const data = await updateAddressApi(addressId, {
+          recipientName: recipient,
+          phone,
+          addressDetail: detail,
+        })
+        const refreshed = await getAddressesApi()
+        setAddresses(refreshed)
+        showToast(data.message || 'Đã cập nhật địa chỉ.')
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, message: extractApiError(error, 'Không thể cập nhật địa chỉ.') }
+      }
+    },
+    [showToast],
+  )
+
+  const handleDeleteAddress = useCallback(
+    async (addressId) => {
+      try {
+        const data = await deleteAddressApi(addressId)
+        const refreshed = await getAddressesApi()
+        setAddresses(refreshed)
+        showToast(data.message || 'Đã xóa địa chỉ.')
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, message: extractApiError(error, 'Không thể xóa địa chỉ.') }
+      }
+    },
+    [showToast],
+  )
+
+  const handleSetDefaultAddress = useCallback(
+    async (addressId) => {
+      try {
+        const data = await setDefaultAddressApi(addressId)
+        const refreshed = await getAddressesApi()
+        setAddresses(refreshed)
+        showToast(data.message || 'Đã đặt địa chỉ mặc định.')
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, message: extractApiError(error, 'Không thể đổi địa chỉ mặc định.') }
+      }
+    },
+    [showToast],
+  )
 
   const handleViewDetail = useCallback(
     (productId) => {
@@ -682,10 +773,11 @@ function App() {
     )
   }
 
-  // Trang Đăng nhập / Đăng ký dùng layout tối giản riêng (không gồm Footer/Chatbot)
-  if (route.page === 'login') {
+  // Trang Đăng nhập / Quên mật khẩu / Đăng ký dùng layout tối giản riêng (không gồm Footer/Chatbot)
+  if (route.page === 'login' || route.page === 'forgot-password') {
     return (
       <LoginPage
+        initialView={route.page === 'forgot-password' ? 'forgot' : 'login'}
         onNavigate={handleNavigate}
         onLoginSuccess={handleLoginSuccess}
         notice={effectiveAuthNotice}
@@ -698,6 +790,7 @@ function App() {
     return (
       <RegisterPage
         onNavigate={handleNavigate}
+        onLoginSuccess={handleLoginSuccess}
         notice={effectiveAuthNotice}
         noticeType={effectiveAuthNoticeType}
       />
@@ -739,6 +832,7 @@ function App() {
         onSearchChange={setSearchQuery}
         onSearchSubmit={handleSearchSubmit}
         onNavigate={handleNavigate}
+        onNavigateAdmin={handleNavigateAdmin}
         onLogout={handleLogout}
         isChatOpen={isChatOpen}
         onSetChatOpen={setIsChatOpen}
@@ -1138,6 +1232,7 @@ function App() {
       onSearchChange={setSearchQuery}
       onSearchSubmit={handleSearchSubmit}
       onNavigate={handleNavigate}
+      onNavigateAdmin={handleNavigateAdmin}
       onLogout={handleLogout}
       isChatOpen={isChatOpen}
       onSetChatOpen={setIsChatOpen}
@@ -1244,8 +1339,11 @@ function App() {
           currentUser={currentUser}
           addresses={addresses}
           onAddAddress={handleAddAddress}
+          onUpdateAddress={handleUpdateAddress}
+          onDeleteAddress={handleDeleteAddress}
           onSetDefaultAddress={handleSetDefaultAddress}
           onUpdateProfile={handleUpdateProfile}
+          onUpdatePassword={handleUpdatePassword}
           onLogout={handleLogout}
           onNavigate={handleNavigate}
         />

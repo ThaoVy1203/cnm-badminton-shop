@@ -4,14 +4,18 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
+use App\Support\PaginatesCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class PaymentController extends Controller
 {
+    use PaginatesCollection;
+
     /**
-     * List all payments with Stripe/COD summary KPIs and method/status filters.
+     * List all payments with Stripe/COD summary KPIs, method/status filters, and pagination.
      */
     public function index(Request $request): JsonResponse
     {
@@ -66,8 +70,11 @@ class PaymentController extends Controller
             return true;
         });
 
+        $paginated = $this->paginateCollection($filtered, $request, 12);
+
         return response()->json([
-            'data' => $filtered->values()->map(fn (Payment $payment): array => $this->formatPayment($payment))->all(),
+            'data' => $paginated['items']->map(fn (Payment $payment): array => $this->formatPayment($payment))->all(),
+            'meta' => $paginated['meta'],
             'kpi' => $kpi,
         ]);
     }
@@ -89,6 +96,51 @@ class PaymentController extends Controller
 
         return response()->json([
             'data' => $this->formatPayment($payment),
+        ]);
+    }
+
+    /**
+     * Update payment reconciliation status (e.g. confirm COD collection or refund).
+     */
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $payment = Payment::query()
+            ->with(['order.user'])
+            ->find($id);
+
+        if (! $payment) {
+            return response()->json([
+                'message' => 'Không tìm thấy giao dịch thanh toán.',
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'status' => ['required', 'string', Rule::in(['pending', 'succeeded', 'failed', 'cancelled', 'refunded'])],
+            'paid_at' => ['nullable', 'date'],
+        ], [
+            'status.required' => 'Vui lòng chọn trạng thái thanh toán.',
+            'status.in' => 'Trạng thái thanh toán không hợp lệ.',
+        ]);
+
+        $nextStatus = $validated['status'];
+        $paidAt = $payment->paid_at;
+
+        if ($nextStatus === 'succeeded') {
+            $paidAt = array_key_exists('paid_at', $validated) && $validated['paid_at']
+                ? $validated['paid_at']
+                : ($payment->paid_at ?? now());
+        } elseif (in_array($nextStatus, ['pending', 'failed', 'cancelled'], true)) {
+            $paidAt = null;
+        }
+
+        $payment->update([
+            'status' => $nextStatus,
+            'paid_at' => $paidAt,
+        ]);
+
+        return response()->json([
+            'message' => 'Đã cập nhật trạng thái thanh toán.',
+            'data' => $this->formatPayment($payment->fresh(['order.user'])),
         ]);
     }
 

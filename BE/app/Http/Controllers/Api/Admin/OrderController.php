@@ -6,25 +6,26 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderTimeline;
+use App\Services\OrderService;
+use App\Support\PaginatesCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
+    use PaginatesCollection;
+
     /**
-     * List all orders for admin with status counts and search filtering.
+     * List all orders for admin with status counts, search filtering, and pagination.
      */
     public function index(Request $request): JsonResponse
     {
         $allOrders = Order::query()
-            ->with([
-                'user',
-                'items.productVariant',
-                'timelines' => fn ($q) => $q->orderBy('id'),
-                'latestPayment',
-                'coupon',
-            ])
+            ->with($this->orderRelations())
             ->orderByDesc('placed_at')
             ->orderByDesc('id')
             ->get();
@@ -68,8 +69,11 @@ class OrderController extends Controller
             return true;
         });
 
+        $paginated = $this->paginateCollection($filtered, $request, 12);
+
         return response()->json([
-            'data' => $filtered->values()->map(fn (Order $order): array => $this->formatOrder($order))->all(),
+            'data' => $paginated['items']->map(fn (Order $order): array => $this->formatOrder($order))->all(),
+            'meta' => $paginated['meta'],
             'counts' => $counts,
         ]);
     }
@@ -79,24 +83,7 @@ class OrderController extends Controller
      */
     public function show(string $idOrCode): JsonResponse
     {
-        $orderId = $this->parseOrderId($idOrCode);
-        if ($orderId === null) {
-            return response()->json([
-                'message' => 'Không tìm thấy đơn hàng.',
-            ], 404);
-        }
-
-        $order = Order::query()
-            ->with([
-                'user',
-                'items.productVariant',
-                'timelines' => fn ($q) => $q->orderBy('id'),
-                'payments' => fn ($q) => $q->orderByDesc('id'),
-                'latestPayment',
-                'coupon',
-            ])
-            ->find($orderId);
-
+        $order = $this->findOrderByIdOrCode($idOrCode);
         if (! $order) {
             return response()->json([
                 'message' => 'Không tìm thấy đơn hàng.',
@@ -106,6 +93,234 @@ class OrderController extends Controller
         return response()->json([
             'data' => $this->formatOrder($order),
         ]);
+    }
+
+    /**
+     * Update order status, synchronize timeline steps, and restore stock when cancelling.
+     */
+    public function updateStatus(Request $request, string $idOrCode, OrderService $orders): JsonResponse
+    {
+        $order = $this->findOrderByIdOrCode($idOrCode);
+        if (! $order) {
+            return response()->json([
+                'message' => 'Không tìm thấy đơn hàng.',
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'status' => ['required', 'string', Rule::in(['pending', 'confirmed', 'shipping', 'completed', 'cancelled'])],
+            'cancel_reason' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'status.required' => 'Vui lòng chọn trạng thái đơn hàng.',
+            'status.in' => 'Trạng thái đơn hàng không hợp lệ.',
+        ]);
+
+        $targetStatus = $validated['status'];
+
+        $updatedOrder = DB::transaction(function () use ($order, $targetStatus, $validated, $orders): Order {
+            $lockedOrder = Order::query()
+                ->where('id', $order->id)
+                ->lockForUpdate()
+                ->with(['items.productVariant.product', 'latestPayment', 'coupon'])
+                ->firstOrFail();
+
+            if ($lockedOrder->status === 'cancelled' && $targetStatus !== 'cancelled') {
+                throw ValidationException::withMessages([
+                    'status' => ['Đơn hàng đã hủy không thể chuyển sang trạng thái khác.'],
+                ]);
+            }
+
+            $now = now();
+
+            if ($targetStatus === 'cancelled' && $lockedOrder->status !== 'cancelled') {
+                $orders->releaseStock($lockedOrder);
+
+                $reason = trim((string) ($validated['cancel_reason'] ?? '')) ?: 'Quản trị viên hủy đơn';
+
+                $lockedOrder->update([
+                    'status' => 'cancelled',
+                    'stock_reserved' => false,
+                    'cancel_reason' => $reason,
+                    'cancelled_at' => $now,
+                ]);
+
+                OrderTimeline::updateOrCreate(
+                    ['order_id' => $lockedOrder->id, 'step_key' => 'cancelled'],
+                    ['is_done' => true, 'occurred_at' => $now]
+                );
+
+                $payment = $lockedOrder->latestPayment;
+                if ($payment) {
+                    if ($payment->status === 'pending') {
+                        $payment->update(['status' => 'cancelled']);
+                    } elseif ($payment->status === 'succeeded') {
+                        $payment->update(['status' => 'refunded']);
+                    }
+                }
+
+                return $lockedOrder;
+            }
+
+            $updates = ['status' => $targetStatus];
+            if ($targetStatus === 'completed' && ! $lockedOrder->delivered_at) {
+                $updates['delivered_at'] = $now;
+            }
+            $lockedOrder->update($updates);
+
+            $stepOrder = ['placed', 'confirmed', 'shipping', 'delivered'];
+            $completedUpTo = match ($targetStatus) {
+                'pending' => 0,
+                'confirmed' => 1,
+                'shipping' => 2,
+                'completed' => 3,
+                default => 0,
+            };
+
+            foreach ($stepOrder as $idx => $stepKey) {
+                $shouldBeDone = $idx <= $completedUpTo;
+                $existingStep = OrderTimeline::query()
+                    ->where('order_id', $lockedOrder->id)
+                    ->where('step_key', $stepKey)
+                    ->first();
+
+                OrderTimeline::updateOrCreate(
+                    ['order_id' => $lockedOrder->id, 'step_key' => $stepKey],
+                    [
+                        'is_done' => $shouldBeDone,
+                        'occurred_at' => $shouldBeDone
+                            ? ($existingStep?->occurred_at ?? $now)
+                            : null,
+                    ]
+                );
+            }
+
+            return $lockedOrder;
+        });
+
+        $updatedOrder->load($this->orderRelations());
+
+        return response()->json([
+            'message' => 'Đã cập nhật trạng thái đơn hàng.',
+            'data' => $this->formatOrder($updatedOrder),
+        ]);
+    }
+
+    /**
+     * Update carrier, tracking code, and estimated delivery date.
+     */
+    public function updateShipping(Request $request, string $idOrCode): JsonResponse
+    {
+        $order = $this->findOrderByIdOrCode($idOrCode);
+        if (! $order) {
+            return response()->json([
+                'message' => 'Không tìm thấy đơn hàng.',
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'carrier' => ['nullable', 'string', 'max:100'],
+            'tracking_code' => ['nullable', 'string', 'max:50'],
+            'estimated_delivery_date' => ['nullable', 'date'],
+        ]);
+
+        $order->update([
+            'carrier' => array_key_exists('carrier', $validated)
+                ? (filled($validated['carrier']) ? trim((string) $validated['carrier']) : null)
+                : $order->carrier,
+            'tracking_code' => array_key_exists('tracking_code', $validated)
+                ? (filled($validated['tracking_code']) ? Str::upper(trim((string) $validated['tracking_code'])) : null)
+                : $order->tracking_code,
+            'estimated_delivery_date' => array_key_exists('estimated_delivery_date', $validated)
+                ? ($validated['estimated_delivery_date'] ?: null)
+                : $order->estimated_delivery_date,
+        ]);
+
+        $order->load($this->orderRelations());
+
+        return response()->json([
+            'message' => 'Đã cập nhật thông tin vận chuyển.',
+            'data' => $this->formatOrder($order),
+        ]);
+    }
+
+    /**
+     * Update full order customer/recipient/shipping details and notes.
+     */
+    public function update(Request $request, string $idOrCode): JsonResponse
+    {
+        $order = $this->findOrderByIdOrCode($idOrCode);
+        if (! $order) {
+            return response()->json([
+                'message' => 'Không tìm thấy đơn hàng.',
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'recipient_name' => ['required', 'string', 'max:255'],
+            'recipient_phone' => ['required', 'string', 'max:20'],
+            'recipient_email' => ['required', 'string', 'email', 'max:255'],
+            'shipping_address' => ['required', 'string', 'max:1000'],
+            'customer_note' => ['nullable', 'string', 'max:1000'],
+            'admin_note' => ['nullable', 'string', 'max:1000'],
+            'carrier' => ['nullable', 'string', 'max:100'],
+            'tracking_code' => ['nullable', 'string', 'max:50'],
+            'estimated_delivery_date' => ['nullable', 'date'],
+        ], [
+            'recipient_name.required' => 'Vui lòng nhập họ tên người nhận.',
+            'recipient_phone.required' => 'Vui lòng nhập số điện thoại.',
+            'recipient_email.required' => 'Vui lòng nhập email.',
+            'shipping_address.required' => 'Vui lòng nhập địa chỉ giao hàng.',
+        ]);
+
+        $order->update([
+            'recipient_name' => trim($validated['recipient_name']),
+            'recipient_phone' => trim($validated['recipient_phone']),
+            'recipient_email' => Str::lower(trim($validated['recipient_email'])),
+            'shipping_address' => trim($validated['shipping_address']),
+            'customer_note' => filled($validated['customer_note'] ?? null) ? trim((string) $validated['customer_note']) : null,
+            'admin_note' => filled($validated['admin_note'] ?? null) ? trim((string) $validated['admin_note']) : null,
+            'carrier' => filled($validated['carrier'] ?? null) ? trim((string) $validated['carrier']) : $order->carrier,
+            'tracking_code' => array_key_exists('tracking_code', $validated)
+                ? (filled($validated['tracking_code']) ? Str::upper(trim((string) $validated['tracking_code'])) : null)
+                : $order->tracking_code,
+            'estimated_delivery_date' => array_key_exists('estimated_delivery_date', $validated)
+                ? ($validated['estimated_delivery_date'] ?: null)
+                : $order->estimated_delivery_date,
+        ]);
+
+        $order->load($this->orderRelations());
+
+        return response()->json([
+            'message' => 'Đã cập nhật thông tin đơn hàng.',
+            'data' => $this->formatOrder($order),
+        ]);
+    }
+
+    private function findOrderByIdOrCode(string $idOrCode): ?Order
+    {
+        $orderId = $this->parseOrderId($idOrCode);
+        if ($orderId === null) {
+            return null;
+        }
+
+        return Order::query()
+            ->with($this->orderRelations())
+            ->find($orderId);
+    }
+
+    /**
+     * @return list<mixed>
+     */
+    private function orderRelations(): array
+    {
+        return [
+            'user',
+            'items.productVariant',
+            'timelines' => fn ($q) => $q->orderBy('id'),
+            'payments' => fn ($q) => $q->orderByDesc('id'),
+            'latestPayment',
+            'coupon',
+        ];
     }
 
     private function parseOrderId(string $idOrCode): ?int

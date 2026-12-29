@@ -48,12 +48,23 @@ class CartController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $single = $request->missing('items');
+        if ($single) {
+            $request->merge(['items' => [$request->only('product_variant_id', 'quantity')]]);
+        }
         $data = $request->validate([
             'items' => 'required|array|min:1|max:100',
             'items.*.product_variant_id' => 'required|integer|min:1|distinct',
             'items.*.quantity' => 'required|integer|min:1|max:2147483647',
         ]);
         $this->carts->add($request->user(), $data['items']);
+
+        return $this->cartResponse($request)->setStatusCode($single ? 201 : 200);
+    }
+
+    public function clear(Request $request): JsonResponse
+    {
+        $this->carts->clear($request->user());
 
         return $this->cartResponse($request);
     }

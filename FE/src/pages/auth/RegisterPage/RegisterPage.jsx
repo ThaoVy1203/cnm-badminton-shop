@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { getSocialAuthRedirectUrl } from '../../../api/authApi'
+import { getSocialAuthRedirectUrl, registerApi } from '../../../api/authApi'
 import logoHeader from '../../../assets/images/logo_header.png'
 import '../Auth.css'
 
-function RegisterPage({ onNavigate, notice = '', noticeType = 'info' }) {
+function RegisterPage({ onNavigate, onLoginSuccess, notice = '', noticeType = 'info' }) {
   const [formData, setFormData] = useState({
     fullName: '',
     username: '',
@@ -15,6 +15,7 @@ function RegisterPage({ onNavigate, notice = '', noticeType = 'info' }) {
   })
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [redirectingProvider, setRedirectingProvider] = useState('')
   const [feedback, setFeedback] = useState(null)
 
@@ -26,8 +27,10 @@ function RegisterPage({ onNavigate, notice = '', noticeType = 'info' }) {
     setFormData((prev) => ({ ...prev, [field]: value }))
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
+    if (isSubmitting) return
+
     if (formData.password.length < 8) {
       setFeedback({
         type: 'error',
@@ -42,10 +45,43 @@ function RegisterPage({ onNavigate, notice = '', noticeType = 'info' }) {
       })
       return
     }
-    setFeedback({
-      type: 'success',
-      text: 'Đăng ký thành công! Chào mừng bạn đến với Goodminton.',
-    })
+
+    setFeedback(null)
+    setIsSubmitting(true)
+
+    try {
+      const data = await registerApi({
+        name: formData.fullName.trim(),
+        username: formData.username.trim(),
+        email: formData.email.trim(),
+        gender: formData.gender,
+        password: formData.password,
+        passwordConfirmation: formData.confirmPassword,
+      })
+
+      if (onLoginSuccess) {
+        onLoginSuccess(data.user, data.token, true)
+      } else {
+        setFeedback({
+          type: 'success',
+          text: data.message || 'Đăng ký thành công! Chào mừng bạn đến với Goodminton.',
+        })
+      }
+    } catch (error) {
+      const validationErrors = error.response?.data?.errors
+      const firstValidationError = validationErrors
+        ? Object.values(validationErrors).flat()[0]
+        : null
+      setFeedback({
+        type: 'error',
+        text:
+          firstValidationError ||
+          error.response?.data?.message ||
+          'Không thể đăng ký tài khoản. Vui lòng thử lại.',
+      })
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const handleSocialRegister = (provider) => {
@@ -262,8 +298,8 @@ function RegisterPage({ onNavigate, notice = '', noticeType = 'info' }) {
               </span>
             </label>
 
-            <button type="submit" className="auth-submit-btn">
-              Đăng ký
+            <button type="submit" className="auth-submit-btn" disabled={isSubmitting}>
+              {isSubmitting ? 'Đang tạo tài khoản...' : 'Đăng ký'}
             </button>
           </form>
 

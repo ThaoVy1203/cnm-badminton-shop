@@ -185,6 +185,9 @@ function getRouteFromHash() {
       socialCode: code,
     }
   }
+  if (hash.startsWith('#/forgot-password')) {
+    return { ...DEFAULT_ROUTE, page: 'forgot-password' }
+  }
   if (hash.startsWith('#/login') || hash.startsWith('#/account')) {
     const queryIndex = hash.indexOf('?')
     const params = new URLSearchParams(queryIndex !== -1 ? hash.slice(queryIndex + 1) : '')
@@ -239,6 +242,7 @@ function buildHash({
     return '#/profile'
   }
   if (page === 'notifications') return '#/notifications'
+  if (page === 'forgot-password') return '#/forgot-password'
   if (page === 'login' || page === 'account') return '#/login'
   if (page === 'register') return '#/register'
   return '#/home'
@@ -485,7 +489,7 @@ function App() {
         return
       }
 
-      if ((page === 'login' || page === 'register') && !currentUser) {
+      if ((page === 'login' || page === 'register' || page === 'forgot-password') && !currentUser) {
         setAuthNotice('')
         setAuthNoticeType('info')
       }
@@ -931,10 +935,11 @@ function App() {
     )
   }
 
-  // Trang Đăng nhập / Đăng ký dùng layout tối giản riêng (không gồm Footer/Chatbot)
-  if (route.page === 'login') {
+  // Trang Đăng nhập / Quên mật khẩu / Đăng ký dùng layout tối giản riêng (không gồm Footer/Chatbot)
+  if (route.page === 'login' || route.page === 'forgot-password') {
     return (
       <LoginPage
+        initialView={route.page === 'forgot-password' ? 'forgot' : 'login'}
         onNavigate={handleNavigate}
         onLoginSuccess={handleLoginSuccess}
         notice={effectiveAuthNotice}

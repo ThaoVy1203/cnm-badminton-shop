@@ -16,7 +16,13 @@ function extractApiError(error, fallbackMessage) {
   return firstValidationError || error.response?.data?.message || fallbackMessage
 }
 
-function LoginPage({ onNavigate, onLoginSuccess, notice = '', noticeType = 'info' }) {
+function LoginPage({
+  initialView = 'login',
+  onNavigate,
+  onLoginSuccess,
+  notice = '',
+  noticeType = 'info',
+}) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(true)
@@ -26,7 +32,13 @@ function LoginPage({ onNavigate, onLoginSuccess, notice = '', noticeType = 'info
   const [feedback, setFeedback] = useState(null)
 
   // Forgot / Reset password state
-  const [authView, setAuthView] = useState('login') // 'login' | 'forgot' | 'reset'
+  const [authView, setAuthView] = useState(initialView) // 'login' | 'forgot' | 'reset'
+  const [prevInitialView, setPrevInitialView] = useState(initialView)
+
+  if (initialView !== prevInitialView) {
+    setPrevInitialView(initialView)
+    setAuthView(initialView)
+  }
   const [resetEmail, setResetEmail] = useState('')
   const [resetOtp, setResetOtp] = useState('')
   const [resetPassword, setResetPassword] = useState('')
@@ -232,6 +244,7 @@ function LoginPage({ onNavigate, onLoginSuccess, notice = '', noticeType = 'info
                     event.preventDefault()
                     setFeedback(null)
                     setAuthView('login')
+                    onNavigate?.('login')
                   }}
                 >
                   Quay lại đăng nhập
@@ -316,6 +329,7 @@ function LoginPage({ onNavigate, onLoginSuccess, notice = '', noticeType = 'info
                     event.preventDefault()
                     setFeedback(null)
                     setAuthView('login')
+                    onNavigate?.('login')
                   }}
                 >
                   Quay lại đăng nhập
@@ -377,12 +391,13 @@ function LoginPage({ onNavigate, onLoginSuccess, notice = '', noticeType = 'info
                     <span>Ghi nhớ đăng nhập</span>
                   </label>
                   <a
-                    href="#/login"
+                    href="#/forgot-password"
                     className="auth-forgot"
                     onClick={(event) => {
                       event.preventDefault()
                       setFeedback(null)
                       setAuthView('forgot')
+                      onNavigate?.('forgot-password')
                     }}
                   >
                     Quên mật khẩu?

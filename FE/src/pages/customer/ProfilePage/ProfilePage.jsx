@@ -41,17 +41,20 @@ function ProfilePage({
 }) {
   // Personal info state
   const [profileForm, setProfileForm] = useState({
-    fullName: currentUser?.fullName || 'Nguyễn Minh Tuấn',
-    phone: currentUser?.phone || '0905 123 456',
-    email: currentUser?.email || 'minhtuan@gmail.com',
-    dob: currentUser?.dob || '1998-05-14',
+    fullName: currentUser?.fullName || currentUser?.name || '',
+    phone: currentUser?.phone || '',
+    email: currentUser?.email || '',
+    dob: currentUser?.dob || '',
     gender: currentUser?.gender || 'male',
   })
   const [sidebarInfo, setSidebarInfo] = useState({
-    fullName: profileForm.fullName,
+    fullName: profileForm.fullName || currentUser?.username || 'Khách hàng',
     email: profileForm.email,
   })
   const [profileFeedback, setProfileFeedback] = useState('')
+
+  const isSettingInitialPassword =
+    Boolean(currentUser?.provider) && currentUser?.has_password !== true
 
   // Addresses state
   const [addresses, setAddresses] = useState(INITIAL_ADDRESSES)
@@ -164,8 +167,11 @@ function ProfilePage({
                 <h2 className="profile-summary__name" title={sidebarInfo.fullName}>
                   {sidebarInfo.fullName}
                 </h2>
-                <p className="profile-summary__email" title={sidebarInfo.email}>
-                  {sidebarInfo.email}
+                <p
+                  className="profile-summary__email"
+                  title={sidebarInfo.email || currentUser?.username || ''}
+                >
+                  {sidebarInfo.email || currentUser?.username || 'Chưa có email'}
                 </p>
               </div>
             </div>
@@ -258,7 +264,8 @@ function ProfilePage({
                       <input
                         id="profile-email"
                         type="email"
-                        required
+                        required={!currentUser?.provider}
+                        placeholder="example@gmail.com"
                         value={profileForm.email}
                         onChange={(event) =>
                           setProfileForm((prev) => ({ ...prev, email: event.target.value }))
@@ -433,32 +440,40 @@ function ProfilePage({
             {activeTab === 'password' && (
               <section className="profile-card">
                 <div className="profile-card__head">
-                  <h2 className="profile-card__title">Bảo mật &amp; Đổi mật khẩu</h2>
+                  <h2 className="profile-card__title">
+                    {isSettingInitialPassword
+                      ? 'Thiết lập mật khẩu đăng nhập'
+                      : 'Bảo mật & Đổi mật khẩu'}
+                  </h2>
                   <p className="profile-card__desc">
-                    Sử dụng mật khẩu tối thiểu 8 ký tự để bảo vệ tài khoản của bạn.
+                    {isSettingInitialPassword
+                      ? `Tài khoản của bạn đăng nhập qua ${currentUser?.provider === 'facebook' ? 'Facebook' : 'Google'} và chưa có mật khẩu riêng. Bạn có thể thiết lập mật khẩu (tối thiểu 8 ký tự) để đăng nhập thêm bằng tên đăng nhập/email.`
+                      : 'Sử dụng mật khẩu tối thiểu 8 ký tự để bảo vệ tài khoản của bạn.'}
                   </p>
                 </div>
 
                 <form className="profile-form" onSubmit={handleSavePassword}>
-                  <div className="profile-field">
-                    <label htmlFor="current-password" className="profile-field__label">
-                      Mật khẩu hiện tại
-                    </label>
-                    <input
-                      id="current-password"
-                      type="password"
-                      required
-                      placeholder="••••••••"
-                      value={passwordForm.currentPassword}
-                      onChange={(event) =>
-                        setPasswordForm((prev) => ({
-                          ...prev,
-                          currentPassword: event.target.value,
-                        }))
-                      }
-                      className="profile-field__input"
-                    />
-                  </div>
+                  {!isSettingInitialPassword && (
+                    <div className="profile-field">
+                      <label htmlFor="current-password" className="profile-field__label">
+                        Mật khẩu hiện tại
+                      </label>
+                      <input
+                        id="current-password"
+                        type="password"
+                        required
+                        placeholder="••••••••"
+                        value={passwordForm.currentPassword}
+                        onChange={(event) =>
+                          setPasswordForm((prev) => ({
+                            ...prev,
+                            currentPassword: event.target.value,
+                          }))
+                        }
+                        className="profile-field__input"
+                      />
+                    </div>
+                  )}
 
                   <div className="profile-grid-2">
                     <div className="profile-field">
@@ -514,7 +529,7 @@ function ProfilePage({
                       type="submit"
                       className="profile-submit-btn profile-submit-btn--right"
                     >
-                      Cập nhật mật khẩu
+                      {isSettingInitialPassword ? 'Thiết lập mật khẩu' : 'Cập nhật mật khẩu'}
                     </button>
                   </div>
                 </form>

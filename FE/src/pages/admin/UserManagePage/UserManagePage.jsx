@@ -217,9 +217,9 @@ export default function UserManagePage({
       const matchQuery =
         !q ||
         user.name.toLowerCase().includes(q) ||
-        user.email.toLowerCase().includes(q) ||
-        user.phone.replace(/\s+/g, '').includes(q.replace(/\s+/g, '')) ||
-        user.phone.toLowerCase().includes(q)
+        (user.email || '').toLowerCase().includes(q) ||
+        (user.phone || '').replace(/\s+/g, '').includes(q.replace(/\s+/g, '')) ||
+        (user.phone || '').toLowerCase().includes(q)
       const matchStatus = statusFilter === 'all' || user.status === statusFilter
       return matchQuery && matchStatus
     })
@@ -759,7 +759,9 @@ export default function UserManagePage({
                           </span>
                           <div className="user-profile-meta">
                             <span className="user-profile-name">{user.name}</span>
-                            <span className="user-profile-email">{user.email}</span>
+                            <span className="user-profile-email">
+                              {user.email || 'Chưa có email'}
+                            </span>
                           </div>
                         </div>
                       </td>

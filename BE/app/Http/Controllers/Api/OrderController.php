@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderTimeline;
+use App\Services\CartService;
+use App\Services\OrderService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -110,6 +112,40 @@ class OrderController extends Controller
         return response()->json([
             'data' => $this->formatOrder($order),
         ]);
+    }
+
+    public function preview(Request $request, CartService $carts): JsonResponse
+    {
+        $data = $request->validate([
+            'product_variant_id' => 'required|integer|min:1',
+            'quantity' => 'required|integer|min:1|max:2147483647',
+        ]);
+
+        return response()->json(['data' => $carts->direct($data['product_variant_id'], $data['quantity'])]);
+    }
+
+    public function store(Request $request, OrderService $orders): JsonResponse
+    {
+        $data = $request->validate([
+            'recipient_name' => 'required|string|max:255',
+            'recipient_phone' => ['required', 'string', 'regex:/^(0|[+]84)[0-9]{9}$/'],
+            'recipient_email' => 'required|email|max:255',
+            'shipping_address' => 'required|string|max:1000',
+            'customer_note' => 'nullable|string|max:1000',
+            'coupon_code' => 'missing_with:buy_now|nullable|string|max:30',
+            'buy_now' => 'sometimes|required|array:product_variant_id,quantity',
+            'buy_now.product_variant_id' => 'required_with:buy_now|integer|min:1',
+            'buy_now.quantity' => 'required_with:buy_now|integer|min:1|max:2147483647',
+            'payment_method' => 'required|in:cod',
+            'cart_version' => 'required|string|size:64',
+        ], [
+            'recipient_phone.regex' => 'Vui lòng nhập số điện thoại Việt Nam gồm 10 chữ số hoặc dùng đầu số +84.',
+            'recipient_email.email' => 'Địa chỉ email không hợp lệ.',
+            'payment_method.in' => 'Hiện chỉ hỗ trợ thanh toán khi nhận hàng.',
+        ]);
+        $order = $orders->place($request->user(), $data);
+
+        return $this->show($request, (string) $order->id)->setStatusCode(201);
     }
 
     private function parseOrderId(string $idOrCode): ?int

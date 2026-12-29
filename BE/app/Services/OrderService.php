@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\CartItem;
+use App\Models\Coupon;
+use App\Models\Order;
+use App\Models\ProductVariant;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class OrderService
+{
+    public function __construct(private CartService $carts) {}
+
+    public function place(User $user, array $data): Order
+    {
+        return DB::transaction(function () use ($user, $data) {
+            $cart = isset($data['buy_now'])
+                ? $this->carts->direct($data['buy_now']['product_variant_id'], $data['buy_now']['quantity'], true)
+                : $this->carts->summary($user, $data['coupon_code'] ?? null, true);
+            $summary = $cart['summary'];
+            if (! $cart['items'] || $summary['total'] <= 0) {
+                throw ValidationException::withMessages(['items' => 'Vui lòng chọn sản phẩm có giá trị thanh toán lớn hơn 0.']);
+            }
+            abort_if($cart['version'] !== $data['cart_version'], 409, 'Giỏ hàng hoặc giá đã thay đổi. Vui lòng kiểm tra lại giỏ hàng.');
+            $order = $user->orders()->create([
+                'recipient_name' => $data['recipient_name'],
+                'recipient_phone' => $data['recipient_phone'],
+                'recipient_email' => $data['recipient_email'],
+                'shipping_address' => $data['shipping_address'],
+                'customer_note' => $data['customer_note'] ?? null,
+                'subtotal' => $summary['subtotal'],
+                'shipping_fee' => $summary['shipping_fee'],
+                'discount_amount' => $summary['discount'],
+                'total_amount' => $summary['total'],
+                'coupon_id' => $cart['coupon_id'],
+                'placed_at' => now(),
+                'stock_reserved' => true,
+                'status' => 'pending',
+            ]);
+
+            foreach ($cart['items'] as $item) {
+                $order->items()->create([
+                    'product_variant_id' => $item['product_variant_id'],
+                    'product_name' => $item['name'],
+                    'product_image' => $item['image_url'],
+                    'variant_summary' => $item['variant_label'],
+                    'quantity' => $item['quantity'],
+                    'unit_price' => $item['unit_price'],
+                    'line_total' => $item['line_total'],
+                ]);
+                $updated = ProductVariant::whereKey($item['product_variant_id'])
+                    ->where('stock_quantity', '>=', $item['quantity'])
+                    ->decrement('stock_quantity', $item['quantity']);
+                if ($updated !== 1) {
+                    throw ValidationException::withMessages(['items' => 'Số lượng tồn kho không còn đủ.']);
+                }
+            }
+            if ($cart['coupon_id']) {
+                Coupon::whereKey($cart['coupon_id'])->increment('used_count');
+            }
+            foreach (['placed', 'confirmed', 'shipping', 'delivered'] as $step) {
+                $order->timelines()->create([
+                    'step_key' => $step, 'is_done' => $step === 'placed',
+                    'occurred_at' => $step === 'placed' ? $order->placed_at : null,
+                ]);
+            }
+            $order->payments()->create(['method' => 'cod', 'status' => 'pending', 'amount' => $order->total_amount]);
+            if ($cart['id'] !== null) {
+                CartItem::where('cart_id', $cart['id'])->whereKey(array_column($cart['items'], 'id'))->delete();
+            }
+
+            return $order;
+        }, 3);
+    }
+}

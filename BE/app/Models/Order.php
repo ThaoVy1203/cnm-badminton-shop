@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'user_id',
+    'stock_reserved',
     'coupon_id',
     'recipient_name',
     'recipient_phone',
@@ -41,6 +42,7 @@ class Order extends Model
     protected function casts(): array
     {
         return [
+            'stock_reserved' => 'boolean',
             'subtotal' => 'integer',
             'shipping_fee' => 'integer',
             'discount_amount' => 'integer',

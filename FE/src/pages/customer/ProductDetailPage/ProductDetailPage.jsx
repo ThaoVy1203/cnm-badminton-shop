@@ -283,17 +283,17 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
                   <span>{variantStock > 0 ? 'Thêm vào giỏ hàng' : 'Hết hàng'}</span>
                 </button>
 
-                <a
-                  href="#/checkout"
+                <button
+                  type="button"
                   className="detail-btn detail-btn--secondary"
-                  onClick={(event) => {
-                    if (!onNavigate) return
-                    event.preventDefault()
-                    onNavigate('checkout')
+                  disabled={!matchedVariant || quantity > variantStock}
+                  onClick={() => {
+                    window.location.hash = `#/checkout?variant=${matchedVariant.id}&quantity=${quantity}`
+                    window.scrollTo(0, 0)
                   }}
                 >
                   Mua ngay
-                </a>
+                </button>
               </div>
             </div>
 

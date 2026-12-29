@@ -123,7 +123,7 @@ function getRouteFromHash() {
     return { ...DEFAULT_ROUTE, page: 'cart' }
   }
   if (hash.startsWith('#/checkout')) {
-    return { ...DEFAULT_ROUTE, page: 'checkout' }
+    return { ...DEFAULT_ROUTE, page: 'checkout', query: hash.split('?')[1] }
   }
   const orderDetailMatch = hash.match(/^#\/orders\/([^/?#]+)/)
   if (orderDetailMatch) {
@@ -532,6 +532,8 @@ function App() {
       setAuthNoticeType('info')
       if (normalized?.role === 'admin') {
         pushRoute({ ...DEFAULT_ROUTE, page: 'admin', adminTab: 'dashboard' })
+      } else if (window.location.hash.startsWith('#/checkout?')) {
+        setRoute(getRouteFromHash())
       } else {
         pushRoute({ ...DEFAULT_ROUTE, page: 'home' })
       }
@@ -1194,6 +1196,7 @@ function App() {
 
       {route.page === 'checkout' && (
         <CheckoutPage
+          query={route.query}
           saving={saving || selectionPending}
           cartItems={selectedItems}
           subtotal={cartSummary.subtotal}

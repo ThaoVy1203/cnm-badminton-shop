@@ -1,8 +1,50 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatPrice } from '../../../data/products'
+import { mapCartItemFromApi, previewBuyNowApi } from '../../../api/customerApi'
 import './CheckoutPage.css'
 
-function CheckoutPage({
+function DirectCheckout({ query, ...props }) {
+  const [quote, setQuote] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    const params = new URLSearchParams(query)
+    const item = {
+      product_variant_id: Number(params.get('variant')),
+      quantity: Number(params.get('quantity')),
+    }
+    previewBuyNowApi(item).then((data) => {
+      if (active) setQuote({ ...data, item })
+    }).catch(() => {
+      if (active) setError('Không thể mua sản phẩm với phân loại hoặc số lượng này. Vui lòng chọn lại.')
+    })
+    return () => { active = false }
+  }, [query])
+
+  if (!quote) return (
+    <section className="checkout-section container" role="status">
+      <p>{error || 'Đang kiểm tra sản phẩm…'}</p>
+      {error && <a href="#/products">Quay lại danh sách sản phẩm</a>}
+    </section>
+  )
+
+  return <CheckoutForm
+    {...props}
+    cartItems={quote.items.map(mapCartItemFromApi)}
+    totalQty={quote.summary.total_qty}
+    subtotal={quote.summary.subtotal}
+    shipping={quote.summary.shipping_fee}
+    discount={quote.summary.discount}
+    total={quote.summary.total}
+    onPlaceOrder={(form, method) => props.onPlaceOrder(form, method, quote)}
+  />
+}
+
+function CheckoutPage({ query, ...props }) {
+  return query == null ? <CheckoutForm {...props} /> : <DirectCheckout key={query} query={query} {...props} />
+}
+
+function CheckoutForm({
   saving,
   cartItems,
   subtotal,

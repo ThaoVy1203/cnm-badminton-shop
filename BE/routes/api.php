@@ -34,6 +34,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::get('/cart', [CartController::class, 'show']);
+    Route::patch('/cart/selection', [CartController::class, 'select']);
+    Route::post('/cart/items', [CartController::class, 'store']);
+    Route::patch('/cart/items/{item}', [CartController::class, 'update'])->whereNumber('item');
+    Route::delete('/cart/items/{item}', [CartController::class, 'destroy'])->whereNumber('item');
+
     Route::get('/orders', [OrderController::class, 'index']);
     Route::get('/orders/{idOrCode}', [OrderController::class, 'show']);
     Route::get('/addresses', [AddressController::class, 'index']);

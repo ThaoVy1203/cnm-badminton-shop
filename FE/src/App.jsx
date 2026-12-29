@@ -15,6 +15,7 @@ import { useShopping } from './api/useShopping'
 import { ADMIN_NAV_ITEMS } from './data/adminNav'
 import AdminLayout from './layouts/AdminLayout/AdminLayout'
 import CustomerLayout from './layouts/CustomerLayout/CustomerLayout'
+import CancelOrderDialog from './pages/customer/OrdersPage/CancelOrderDialog'
 import CategoryManagePage from './pages/admin/CategoryManagePage/CategoryManagePage'
 import DashboardPage from './pages/admin/DashboardPage/DashboardPage'
 import EmailManagePage from './pages/admin/EmailManagePage/EmailManagePage'
@@ -232,6 +233,7 @@ function App() {
   const [authNoticeType, setAuthNoticeType] = useState('info')
   const [cart, setCart] = useState(null)
   const [orders, setOrders] = useState([])
+  const [cancelCode, setCancelCode] = useState(null)
   const [addresses, setAddresses] = useState([])
   const [isLoadingCustomerData, setIsLoadingCustomerData] = useState(false)
   const [toastMessage, setToastMessage] = useState('')
@@ -1215,7 +1217,7 @@ function App() {
         <OrdersPage
           orders={orders}
           isLoading={isLoadingCustomerData}
-          onCancelOrder={handleCancelOrder}
+          onCancelOrder={setCancelCode}
           onReorder={handleReorder}
           onNavigate={handleNavigate}
           onViewOrder={handleViewOrder}
@@ -1227,7 +1229,7 @@ function App() {
           key={route.orderId}
           orderId={route.orderId}
           order={orders.find((item) => item.id === route.orderId) || null}
-          onCancelOrder={handleCancelOrder}
+          onCancelOrder={setCancelCode}
           onNavigate={handleNavigate}
           onViewDetail={handleViewDetail}
           onOpenChat={() => setIsChatOpen(true)}
@@ -1246,6 +1248,15 @@ function App() {
           onUpdateProfile={handleUpdateProfile}
           onLogout={handleLogout}
           onNavigate={handleNavigate}
+        />
+      )}
+
+      {cancelCode && (route.page === 'orders' || route.page === 'order-detail') && (
+        <CancelOrderDialog
+          code={cancelCode}
+          saving={saving}
+          onClose={() => setCancelCode(null)}
+          onSubmit={handleCancelOrder}
         />
       )}
 

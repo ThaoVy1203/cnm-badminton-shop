@@ -1,0 +1,36 @@
+.cancel-order {
+  margin: auto;
+  width: min(440px, 92vw);
+  border: 0;
+  border-radius: var(--radius-md);
+  padding: 24px;
+  background: var(--color-surface);
+  color: var(--color-on-surface);
+}
+.cancel-order::backdrop { background: rgb(8 32 24 / 48%); }
+.cancel-order h2 { font-size: 22px; color: var(--color-primary-dark); }
+.cancel-order p { margin: 10px 0 20px; font-size: 14px; line-height: 1.5; }
+.cancel-order label { font-weight: 600; }
+.cancel-order textarea {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  font: inherit;
+  resize: vertical;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-btn);
+  outline-color: var(--color-primary);
+}
+.cancel-order small { display: block; text-align: right; margin-top: 4px; }
+.cancel-order div { display: flex; justify-content: flex-end; gap: 12px; margin-top: 18px; }
+.cancel-order button {
+  padding: 10px 15px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-btn);
+  font-weight: 600;
+  cursor: pointer;
+}
+.cancel-order button[type="submit"] { background: #b3261e; color: white; }
+.cancel-order button:disabled { opacity: .55; cursor: not-allowed; }
+.cancel-order [role="alert"] { color: #b3261e; }

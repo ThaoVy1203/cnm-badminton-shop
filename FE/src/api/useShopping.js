@@ -164,9 +164,7 @@ export function useShopping({ cart, setCart, setOrders, showToast, loading, navi
     })
   }
 
-  function handleCancelOrder(code) {
-    if (!window.confirm("Hủy đơn hàng này?")) return
-    const reason = null
+  function handleCancelOrder(code, reason) {
     return run(() => cancelOrderApi(code, reason), (order) => {
       setOrders((prev) => prev.some((item) => item.id === order.id)
         ? prev.map((item) => item.id === order.id ? order : item) : [order, ...prev])

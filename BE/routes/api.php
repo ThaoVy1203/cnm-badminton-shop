@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\Admin\WarrantyController as AdminWarrantyController
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CartController;
 use App\Http\Controllers\Api\CatalogController;
+use App\Http\Controllers\Api\ChatbotController;
 use App\Http\Controllers\Api\CouponController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\OrderController;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\Route;
 
 // Public routes
 Route::get('/health', HealthController::class);
+Route::post('/chat', [ChatbotController::class, 'send'])->middleware('throttle:10,1');
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:15,1');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:15,1');
 Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:10,1');

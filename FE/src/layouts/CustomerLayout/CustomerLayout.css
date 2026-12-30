@@ -120,6 +120,9 @@
 }
 
 .chatbot-msg {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  flex-shrink: 0;
   max-width: 85%;
   padding: var(--gutter-sm) var(--gutter-md);
   border-radius: var(--radius-md);
@@ -180,7 +183,12 @@
   transition: background-color var(--transition-fast);
 }
 
-.chatbot-panel__send:hover {
+.chatbot-panel__send:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.chatbot-panel__send:enabled:hover {
   background-color: var(--color-primary-dark);
 }
 

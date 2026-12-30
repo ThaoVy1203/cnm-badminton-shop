@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import api from '../../api/axios'
 import Footer from '../../components/customer/Footer/Footer'
 import Header from '../../components/customer/Header/Header'
 import './CustomerLayout.css'
@@ -6,13 +7,8 @@ import './CustomerLayout.css'
 const INITIAL_MESSAGES = [
   {
     id: 1,
-    sender: 'user',
-    text: 'Mình mới chơi cầu lông thì nên mua vợt nào?',
-  },
-  {
-    id: 2,
     sender: 'bot',
-    text: 'Bạn có thể tham khảo các dòng vợt dành cho người mới chơi (4U, dẻo vừa). Mình có thể gợi ý một số sản phẩm phù hợp với nhu cầu của bạn.',
+    text: 'Chào bạn! Mình có thể giúp bạn chọn vợt, giày và phụ kiện cầu lông. Bạn muốn tìm hiểu gì hôm nay?',
   },
 ]
 
@@ -36,24 +32,39 @@ function CustomerLayout({
   const setChatOpen = onSetChatOpen ?? setInternalChatOpen
   const [messages, setMessages] = useState(INITIAL_MESSAGES)
   const [chatInput, setChatInput] = useState('')
+  const [isSending, setIsSending] = useState(false)
   const messagesEndRef = useRef(null)
 
   useEffect(() => {
     if (isChatOpen && messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: 'smooth' })
     }
-  }, [messages, isChatOpen])
+  }, [messages, isChatOpen, isSending])
 
-  const handleSendMessage = (event) => {
+  const handleSendMessage = async (event) => {
     event.preventDefault()
     const trimmed = chatInput.trim()
-    if (!trimmed) return
+    if (!trimmed || isSending) return
+    const id = Date.now()
+    setIsSending(true)
 
     setMessages((prev) => [
       ...prev,
-      { id: Date.now(), sender: 'user', text: trimmed },
+      { id, sender: 'user', text: trimmed },
     ])
     setChatInput('')
+    let text
+    try {
+      const { data } = await api.post('/chat', { message: trimmed }, { timeout: 35000 })
+      text = data.reply?.trim() || 'Mình chưa nhận được câu trả lời. Bạn thử lại nhé.'
+    } catch (error) {
+      text = error.response?.status === 429
+        ? 'Bạn đã gửi nhiều tin nhắn. Vui lòng chờ một phút rồi thử lại.'
+        : 'Chưa kết nối được với trợ lý. Bạn vui lòng thử lại sau.'
+    } finally {
+      setIsSending(false)
+    }
+    setMessages((prev) => [...prev, { id: 'bot-' + id, sender: 'bot', text }])
   }
 
   return (
@@ -113,7 +124,7 @@ function CustomerLayout({
               </button>
             </header>
 
-            <div className="chatbot-panel__messages">
+            <div className="chatbot-panel__messages" role="log" aria-label="Cuộc trò chuyện">
               {messages.map((msg) => (
                 <div
                   key={msg.id}
@@ -122,18 +133,21 @@ function CustomerLayout({
                   <p>{msg.text}</p>
                 </div>
               ))}
+              {isSending && <div className="chatbot-msg chatbot-msg--bot">Đang trả lời…</div>}
               <div ref={messagesEndRef} />
             </div>
 
             <form className="chatbot-panel__form" onSubmit={handleSendMessage}>
               <input
                 type="text"
-                placeholder="Nhập câu hỏi về vợt, giày, đơn hàng..."
+                placeholder="Nhập câu hỏi về vợt, giày..."
+                aria-label="Câu hỏi cho trợ lý"
+                maxLength={1000}
                 value={chatInput}
                 onChange={(event) => setChatInput(event.target.value)}
                 className="chatbot-panel__input"
               />
-              <button type="submit" aria-label="Gửi tin nhắn" className="chatbot-panel__send">
+              <button type="submit" disabled={isSending || !chatInput.trim()} aria-label="Gửi tin nhắn" className="chatbot-panel__send">
                 <span className="material-symbols-outlined" aria-hidden="true">
                   send
                 </span>

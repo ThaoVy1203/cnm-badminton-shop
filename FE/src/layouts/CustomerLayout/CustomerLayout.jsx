@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import api from '../../api/axios'
+import api, { resolveAssetUrl } from '../../api/axios'
 import Footer from '../../components/customer/Footer/Footer'
 import Header from '../../components/customer/Header/Header'
 import './CustomerLayout.css'
@@ -54,9 +54,11 @@ function CustomerLayout({
     ])
     setChatInput('')
     let text
+    let products = []
     try {
       const { data } = await api.post('/chat', { message: trimmed }, { timeout: 35000 })
       text = data.reply?.trim() || 'Mình chưa nhận được câu trả lời. Bạn thử lại nhé.'
+      products = data.products ?? []
     } catch (error) {
       text = error.response?.status === 429
         ? 'Bạn đã gửi nhiều tin nhắn. Vui lòng chờ một phút rồi thử lại.'
@@ -64,7 +66,7 @@ function CustomerLayout({
     } finally {
       setIsSending(false)
     }
-    setMessages((prev) => [...prev, { id: 'bot-' + id, sender: 'bot', text }])
+    setMessages((prev) => [...prev, { id: 'bot-' + id, sender: 'bot', text, products }])
   }
 
   return (
@@ -131,6 +133,17 @@ function CustomerLayout({
                   className={`chatbot-msg chatbot-msg--${msg.sender}`}
                 >
                   <p>{msg.text}</p>
+                  {msg.products?.map((product) => (
+                    <a key={product.id} className="chatbot-product"
+                      href={`#/products/${product.id}`} onClick={() => setChatOpen(false)}>
+                      {product.primary_image && <img src={resolveAssetUrl(product.primary_image)} alt="" />}
+                      <span>
+                        <strong>{product.name}</strong>
+                        <b>{product.price.toLocaleString('vi-VN')} ₫</b>
+                        <small>Xem chi tiết →</small>
+                      </span>
+                    </a>
+                  ))}
                 </div>
               ))}
               {isSending && <div className="chatbot-msg chatbot-msg--bot">Đang trả lời…</div>}

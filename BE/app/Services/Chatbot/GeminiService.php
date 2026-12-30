@@ -22,6 +22,17 @@ class GeminiService
                 ->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
                     'systemInstruction' => ['parts' => [['text' => $instructions]]],
                     'contents' => [['role' => 'user', 'parts' => [['text' => $message]]]],
+                    'generationConfig' => [
+                        'responseMimeType' => 'application/json',
+                        'responseSchema' => [
+                            'type' => 'OBJECT',
+                            'properties' => [
+                                'reply' => ['type' => 'STRING'],
+                                'product_ids' => ['type' => 'ARRAY', 'items' => ['type' => 'INTEGER']],
+                            ],
+                            'required' => ['reply', 'product_ids'],
+                        ],
+                    ],
                 ]);
         } catch (ConnectionException) {
             Log::warning('Gemini connection failed');

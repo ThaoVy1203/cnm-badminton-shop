@@ -143,6 +143,33 @@
   border: 1px solid var(--color-outline-variant);
 }
 
+.chatbot-product {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 8px;
+  border: 1px solid #d8e3dc;
+  border-radius: 10px;
+  background: white;
+  color: #18332d;
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.chatbot-product img {
+  width: 56px;
+  height: 64px;
+  object-fit: contain;
+}
+
+.chatbot-product b, .chatbot-product small {
+  display: block;
+  color: #096550;
+}
+
+.chatbot-product:hover { border-color: #096550; }
+
 .chatbot-panel__form {
   display: flex;
   align-items: center;

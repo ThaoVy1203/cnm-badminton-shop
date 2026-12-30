@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\Log;
 
 class GeminiService
 {
-    public function generateReply(string $instructions, string $message): ?string
+    /** @param list<array{question:string, answer:string}> $history */
+    public function generateReply(string $instructions, string $message, array $history = []): ?string
     {
         $key = config('services.gemini.key');
         $model = config('services.gemini.model');
@@ -16,12 +17,19 @@ class GeminiService
             return null;
         }
 
+        $contents = [];
+        foreach ($history as $turn) {
+            $contents[] = ['role' => 'user', 'parts' => [['text' => $turn['question']]]];
+            $contents[] = ['role' => 'model', 'parts' => [['text' => $turn['answer']]]];
+        }
+        $contents[] = ['role' => 'user', 'parts' => [['text' => $message]]];
+
         try {
             $response = Http::withHeaders(['x-goog-api-key' => $key])
                 ->withoutRedirecting()->connectTimeout(5)->timeout(25)
                 ->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
                     'systemInstruction' => ['parts' => [['text' => $instructions]]],
-                    'contents' => [['role' => 'user', 'parts' => [['text' => $message]]]],
+                    'contents' => $contents,
                     'generationConfig' => [
                         'responseMimeType' => 'application/json',
                         'responseSchema' => [

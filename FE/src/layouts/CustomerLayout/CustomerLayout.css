@@ -91,6 +91,22 @@
   background-color: var(--color-primary-container);
 }
 
+.chatbot-panel__reset {
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.chatbot-panel__reset:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .chatbot-panel__close {
   display: inline-flex;
   align-items: center;

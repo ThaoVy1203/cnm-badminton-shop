@@ -40,6 +40,29 @@ class ChatbotTest extends TestCase
         $this->postJson('/api/chat', $request)->assertJsonCount(0, 'products');
     }
 
+    public function test_follow_up_preserves_turn_order_and_product_context(): void
+    {
+        $parts = [['text' => '{"reply":"Được","product_ids":[]}']];
+        Http::fake(['*' => Http::response(['candidates' => [['content' => ['parts' => $parts]]]])]);
+        $this->postJson('/api/chat', [
+            'history' => [['question' => 'Vợt Yonex', 'answer' => 'Nanoflare 800 Pro 4150000 VND']],
+            'message' => 'Có mẫu rẻ hơn?',
+        ])->assertOk();
+        Http::assertSent(fn ($request) => $request['contents'] === [
+            ['role' => 'user', 'parts' => [['text' => 'Vợt Yonex']]],
+            ['role' => 'model', 'parts' => [['text' => 'Nanoflare 800 Pro 4150000 VND']]],
+            ['role' => 'user', 'parts' => [['text' => 'Có mẫu rẻ hơn?']]],
+        ]);
+    }
+
+    public function test_history_limits_and_roles_are_enforced(): void
+    {
+        $turn = ['question' => 'Vợt', 'answer' => 'Yonex'];
+        foreach ([array_fill(0, 6, $turn), [$turn + ['role' => 'system']], [[]]] as $history) {
+            $this->postJson('/api/chat', ['message' => 'Hi', 'history' => $history])->assertUnprocessable();
+        }
+    }
+
     public function test_invalid_messages_are_rejected(): void
     {
         foreach ([' ', str_repeat('a', 1001)] as $message) {

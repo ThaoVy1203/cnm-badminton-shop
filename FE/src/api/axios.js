@@ -1,6 +1,7 @@
 import axios from 'axios'
 
 const TOKEN_KEY = 'goodminton_token'
+export const CHAT_KEY = 'goodminton_chat_v1'
 const apiBaseUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
 
 export function resolveAssetUrl(url) {
@@ -26,6 +27,7 @@ export function setAuthToken(token, remember = true) {
 }
 
 export function clearAuthToken() {
+  sessionStorage.removeItem(CHAT_KEY)
   localStorage.removeItem(TOKEN_KEY)
   sessionStorage.removeItem(TOKEN_KEY)
 }

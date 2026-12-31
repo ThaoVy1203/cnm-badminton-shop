@@ -88,6 +88,12 @@ class CatalogSeeder extends Seeder
                     [
                         'category_id' => $category->id,
                         'name' => $subName,
+                        'play_style' => match ($subSlug) {
+                            'vot-thien-cong' => 'attack',
+                            'vot-thien-thu' => 'defense',
+                            'cong-thu-toan-dien' => 'balanced',
+                            default => null,
+                        },
                         'is_visible' => true,
                     ]
                 );

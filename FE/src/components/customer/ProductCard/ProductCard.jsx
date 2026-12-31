@@ -46,10 +46,11 @@ function ProductCard({ product, onAddToCart, onViewDetail }) {
       <footer className="product-card__actions">
         <button
           type="button"
+          disabled={product.inStock === false}
           onClick={() => onAddToCart?.(product)}
           className="product-card__btn product-card__btn--primary"
         >
-          Thêm vào giỏ
+          {product.inStock === false ? 'Hết hàng' : 'Thêm vào giỏ'}
         </button>
         <a
           href={`#/products/${product.id}`}

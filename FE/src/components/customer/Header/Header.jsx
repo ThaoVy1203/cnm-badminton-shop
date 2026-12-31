@@ -105,6 +105,7 @@ function Header({
               <input
                 type="search"
                 aria-label="Tìm kiếm sản phẩm"
+                maxLength={255}
                 placeholder="Tìm vợt, giày, phụ kiện..."
                 value={searchQuery}
                 onChange={(event) => onSearchChange?.(event.target.value)}

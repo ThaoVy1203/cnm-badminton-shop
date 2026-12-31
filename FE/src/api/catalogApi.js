@@ -70,6 +70,7 @@ export function mapProductFromApi(apiProduct) {
     brandSlug: apiProduct.brand?.slug || '',
     category: apiProduct.category?.slug || '',
     categoryName: apiProduct.category?.name || '',
+    playStyle: apiProduct.play_style ?? null,
     subcategoryName: apiProduct.subcategory?.name || '',
     price: Number(apiProduct.price ?? 0),
     originalPrice: apiProduct.original_price ? Number(apiProduct.original_price) : null,

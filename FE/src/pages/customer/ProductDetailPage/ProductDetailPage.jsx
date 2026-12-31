@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   createProductReviewApi,
   getProductDetailApi,
@@ -6,8 +6,13 @@ import {
   mapProductFromApi,
 } from '../../../api/catalogApi'
 import ProductCard from '../../../components/customer/ProductCard/ProductCard'
-import { formatPrice } from '../../../data/products'
+import { formatPrice, playStyles } from '../../../data/products'
 import './ProductDetailPage.css'
+
+function variantOption(variant, groupId) {
+  if (!variant) return null
+  return groupId === 'color' ? variant.color?.name ?? 'Mặc định' : variant.size?.value ?? 'Tiêu chuẩn'
+}
 
 function formatReviewDate(isoString) {
   if (!isoString) return ''
@@ -31,7 +36,7 @@ function ProductDetailPage({
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
   const [selectedImageIndex, setSelectedImageIndex] = useState(0)
-  const [selectedOptions, setSelectedOptions] = useState({})
+  const [selectedVariantId, setSelectedVariantId] = useState(null)
   const [quantity, setQuantity] = useState(1)
   const [activeTab, setActiveTab] = useState('specs')
   const [showAddedFeedback, setShowAddedFeedback] = useState(false)
@@ -63,11 +68,7 @@ function ProductDetailPage({
         const mapped = mapProductFromApi(raw)
         setProduct(mapped)
         setReviews(reviewRes.items || [])
-        const initialOptions = {}
-        ;(mapped?.optionGroups || []).forEach((group) => {
-          initialOptions[group.id] = group.options[0]
-        })
-        setSelectedOptions(initialOptions)
+        setSelectedVariantId(mapped?.defaultVariant?.id ?? null)
         setSelectedImageIndex(0)
         setQuantity(1)
         setShowAddedFeedback(false)
@@ -121,21 +122,7 @@ function ProductDetailPage({
     }
   }
 
-  const matchedVariant = useMemo(() => {
-    if (!product?.variants?.length) return null
-    return (
-      product.variants.find((variant) => {
-        const colorOk =
-          !selectedOptions.color || variant.color?.name === selectedOptions.color
-        const sizeGroupKey = variant.size?.group
-        const sizeOk =
-          !sizeGroupKey ||
-          !selectedOptions[sizeGroupKey] ||
-          variant.size?.value === selectedOptions[sizeGroupKey]
-        return colorOk && sizeOk
-      }) || null
-    )
-  }, [product, selectedOptions])
+  const matchedVariant = product?.variants.find((variant) => variant.id === selectedVariantId)
 
   if (isLoading) {
     return (
@@ -168,6 +155,7 @@ function ProductDetailPage({
     )
   }
 
+  const playStyle = playStyles[product.playStyle]
   const activeImage = product.gallery[selectedImageIndex] || product.gallery[0]
   const savings = product.originalPrice ? product.originalPrice - product.price : 0
   const variantStock = matchedVariant ? matchedVariant.stock_quantity : 0
@@ -176,7 +164,12 @@ function ProductDetailPage({
   const handleSelectOption = (groupId, value) => {
     setQuantity(1)
     setShowAddedFeedback(false)
-    setSelectedOptions((prev) => ({ ...prev, [groupId]: value }))
+    const candidates = product.variants.filter((variant) => variantOption(variant, groupId) === value)
+    const otherGroup = groupId === 'color' ? 'size' : 'color'
+    const match = candidates.find((variant) =>
+      variantOption(variant, otherGroup) === variantOption(matchedVariant, otherGroup))
+    const next = match ?? candidates.find((variant) => variant.stock_quantity > 0) ?? candidates[0]
+    setSelectedVariantId(next?.id ?? null)
   }
 
   const handleUpdateQty = (delta) => {
@@ -218,6 +211,7 @@ function ProductDetailPage({
                   type="button"
                   className={`detail-thumb ${selectedImageIndex === index ? 'detail-thumb--active' : ''}`}
                   onClick={() => setSelectedImageIndex(index)}
+                  aria-pressed={selectedImageIndex === index}
                   aria-label={`Xem ảnh ${index + 1}: ${img.alt}`}
                 >
                   <img src={img.src} alt={img.alt} className="detail-thumb__img" />
@@ -231,7 +225,8 @@ function ProductDetailPage({
             <div className="detail-head">
               <div className="detail-meta-top">
                 <span className="detail-brand">{product.brand}</span>
-                <span className="detail-stock">{stockDisplay}</span>
+                {playStyle && <span className="detail-style">Lối chơi {playStyle.toLowerCase()}</span>}
+                <span className="detail-stock" role="status">{stockDisplay}</span>
               </div>
 
               <h1 className="detail-title">{product.name}</h1>
@@ -270,7 +265,7 @@ function ProductDetailPage({
               )}
             </div>
 
-            <p className="detail-desc">{product.description}</p>
+            {product.description && <p className="detail-desc">{product.description}</p>}
 
             {/* Dynamic Option Groups */}
             {product.optionGroups.map((group) => (
@@ -278,12 +273,13 @@ function ProductDetailPage({
                 <span className="detail-option-group__label">{group.label}</span>
                 <div className="detail-option-group__list">
                   {group.options.map((opt) => {
-                    const isSelected = selectedOptions[group.id] === opt
+                    const isSelected = variantOption(matchedVariant, group.id) === opt
                     return (
                       <button
                         key={opt}
                         type="button"
                         className={`detail-option-btn ${isSelected ? 'detail-option-btn--active' : ''}`}
+                        aria-pressed={isSelected}
                         onClick={() => handleSelectOption(group.id, opt)}
                       >
                         {opt}
@@ -301,6 +297,7 @@ function ProductDetailPage({
                   type="button"
                   aria-label="Giảm số lượng"
                   className="qty-control__btn"
+                  disabled={quantity <= 1}
                   onClick={() => handleUpdateQty(-1)}
                 >
                   <span className="material-symbols-outlined" aria-hidden="true">
@@ -418,6 +415,12 @@ function ProductDetailPage({
                 </div>
 
                 <div className="specs-list">
+                  {product.subcategoryName && (
+                    <div className="specs-item">
+                      <span className="specs-item__label">Danh mục con</span>
+                      <span className="specs-item__value">{product.subcategoryName}</span>
+                    </div>
+                  )}
                   {product.specs.map((spec) => (
                     <div key={spec.label} className="specs-item">
                       <span className="specs-item__label">{spec.label}</span>
@@ -438,7 +441,9 @@ function ProductDetailPage({
                   <h2 className="detail-panel-card__title detail-panel-card__title--bordered">
                     Đặc điểm nổi bật
                   </h2>
-                  <p className="detail-highlight-summary">{product.highlightSummary}</p>
+                  <p className="detail-highlight-summary">
+                    {product.highlightSummary || (!product.highlights.length && 'Chưa có thông tin nổi bật.')}
+                  </p>
                 </div>
 
                 <ul className="detail-highlight-list">

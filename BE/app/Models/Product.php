@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -47,6 +49,14 @@ class Product extends Model
             'review_count' => 'integer',
             'is_active' => 'boolean',
         ];
+    }
+
+    #[Scope]
+    protected function visibleInStore(Builder $query): void
+    {
+        $query->where('products.is_active', true)
+            ->whereHas('subcategory', fn ($sub) => $sub->where('is_visible', true)
+                ->whereHas('category', fn ($category) => $category->where('is_visible', true)));
     }
 
     /**

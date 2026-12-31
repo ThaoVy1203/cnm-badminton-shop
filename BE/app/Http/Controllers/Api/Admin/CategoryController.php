@@ -11,6 +11,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class CategoryController extends Controller
 {
@@ -20,10 +21,7 @@ class CategoryController extends Controller
     public function index(): JsonResponse
     {
         $categories = Category::query()
-            ->with([
-                'subcategories' => fn ($q) => $q->withCount('products')->orderBy('id'),
-                'products.variants',
-            ])
+            ->with($this->categoryRelations())
             ->withCount('products')
             ->orderBy('id')
             ->get();
@@ -39,10 +37,7 @@ class CategoryController extends Controller
     public function show(int $id): JsonResponse
     {
         $category = Category::query()
-            ->with([
-                'subcategories' => fn ($q) => $q->withCount('products')->orderBy('id'),
-                'products.variants',
-            ])
+            ->with($this->categoryRelations())
             ->withCount('products')
             ->find($id);
 
@@ -62,20 +57,10 @@ class CategoryController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'slug' => ['nullable', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:5000'],
-            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
-            'image_url' => ['nullable', 'string', 'max:500'],
-            'is_visible' => ['sometimes', 'boolean'],
-        ], [
-            'name.required' => 'Vui lòng nhập tên danh mục.',
-            'image.image' => 'Tệp tải lên phải là hình ảnh.',
-        ]);
+        $validated = $this->validateCategory($request);
 
         $imageUrl = $this->resolveCategoryImage($request, $validated['image_url'] ?? null);
-        $slug = $this->generateUniqueCategorySlug($validated['slug'] ?? $validated['name']);
+        $slug = $this->generateUniqueSlug(Category::class, $validated['slug'] ?? $validated['name']);
 
         $category = Category::create([
             'name' => trim($validated['name']),
@@ -87,10 +72,7 @@ class CategoryController extends Controller
                 : true,
         ]);
 
-        $category->load([
-            'subcategories' => fn ($q) => $q->withCount('products')->orderBy('id'),
-            'products.variants',
-        ])->loadCount('products');
+        $category->load($this->categoryRelations())->loadCount('products');
 
         return response()->json([
             'message' => 'Đã thêm danh mục mới.',
@@ -110,37 +92,27 @@ class CategoryController extends Controller
             ], 404);
         }
 
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'slug' => ['nullable', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:5000'],
-            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
-            'image_url' => ['nullable', 'string', 'max:500'],
-            'is_visible' => ['sometimes', 'boolean'],
-        ], [
-            'name.required' => 'Vui lòng nhập tên danh mục.',
-            'image.image' => 'Tệp tải lên phải là hình ảnh.',
-        ]);
+        $validated = $this->validateCategory($request);
 
+        $previousImage = $category->image_url;
         $nextImage = $this->resolveCategoryImage($request, $validated['image_url'] ?? null);
-        $slug = filled($validated['slug'] ?? null)
-            ? $this->generateUniqueCategorySlug($validated['slug'], $category->id)
-            : $this->generateUniqueCategorySlug($validated['name'], $category->id);
+        $slug = $validated['slug'] ?? ($validated['name'] === $category->name ? $category->slug : $validated['name']);
 
         $category->update([
             'name' => trim($validated['name']),
-            'slug' => $slug,
-            'description' => filled($validated['description'] ?? null) ? trim((string) $validated['description']) : null,
-            'image_url' => $nextImage ?? $category->image_url,
+            'slug' => $this->generateUniqueSlug(Category::class, $slug, $category->id),
+            'description' => array_key_exists('description', $validated) ? $validated['description'] : $category->description,
+            'image_url' => $nextImage ?? $previousImage,
             'is_visible' => array_key_exists('is_visible', $validated)
                 ? filter_var($validated['is_visible'], FILTER_VALIDATE_BOOLEAN)
                 : $category->is_visible,
         ]);
 
-        $category->load([
-            'subcategories' => fn ($q) => $q->withCount('products')->orderBy('id'),
-            'products.variants',
-        ])->loadCount('products');
+        if ($category->image_url !== $previousImage) {
+            $this->deleteUnusedImage($previousImage);
+        }
+
+        $category->load($this->categoryRelations())->loadCount('products');
 
         return response()->json([
             'message' => 'Đã cập nhật danh mục.',
@@ -170,10 +142,7 @@ class CategoryController extends Controller
 
         $category->update(['is_visible' => $nextVisible]);
 
-        $category->load([
-            'subcategories' => fn ($q) => $q->withCount('products')->orderBy('id'),
-            'products.variants',
-        ])->loadCount('products');
+        $category->load($this->categoryRelations())->loadCount('products');
 
         return response()->json([
             'message' => $nextVisible ? 'Đã hiển thị danh mục.' : 'Đã ẩn danh mục khỏi cửa hàng.',
@@ -206,9 +175,7 @@ class CategoryController extends Controller
             $category->delete();
         });
 
-        if (is_string($imageUrl) && str_starts_with($imageUrl, '/storage/')) {
-            Storage::disk('public')->delete(Str::after($imageUrl, '/storage/'));
-        }
+        $this->deleteUnusedImage($imageUrl);
 
         return response()->json([
             'message' => 'Đã xóa danh mục.',
@@ -231,13 +198,16 @@ class CategoryController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:255'],
             'is_visible' => ['sometimes', 'boolean'],
+            'play_style' => ['nullable', Rule::in(Subcategory::PLAY_STYLES)],
         ], [
             'name.required' => 'Vui lòng nhập tên danh mục con.',
+            'play_style.in' => 'Lối chơi không hợp lệ.',
         ]);
 
         $sub = $category->subcategories()->create([
+            'play_style' => $validated['play_style'] ?? null,
             'name' => trim($validated['name']),
-            'slug' => $this->generateUniqueSubcategorySlug($validated['slug'] ?? $validated['name']),
+            'slug' => $this->generateUniqueSlug(Subcategory::class, $validated['slug'] ?? $validated['name']),
             'is_visible' => array_key_exists('is_visible', $validated)
                 ? (bool) $validated['is_visible']
                 : true,
@@ -250,6 +220,7 @@ class CategoryController extends Controller
                 'category_id' => $sub->category_id,
                 'name' => $sub->name,
                 'slug' => $sub->slug,
+                'play_style' => $sub->play_style,
                 'is_visible' => (bool) $sub->is_visible,
                 'products_count' => 0,
             ],
@@ -272,15 +243,17 @@ class CategoryController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:255'],
             'is_visible' => ['sometimes', 'boolean'],
+            'play_style' => ['nullable', Rule::in(Subcategory::PLAY_STYLES)],
         ], [
             'name.required' => 'Vui lòng nhập tên danh mục con.',
+            'play_style.in' => 'Lối chơi không hợp lệ.',
         ]);
 
+        $slug = $validated['slug'] ?? ($validated['name'] === $sub->name ? $sub->slug : $validated['name']);
         $sub->update([
+            'play_style' => array_key_exists('play_style', $validated) ? $validated['play_style'] : $sub->play_style,
             'name' => trim($validated['name']),
-            'slug' => filled($validated['slug'] ?? null)
-                ? $this->generateUniqueSubcategorySlug($validated['slug'], $sub->id)
-                : $this->generateUniqueSubcategorySlug($validated['name'], $sub->id),
+            'slug' => $this->generateUniqueSlug(Subcategory::class, $slug, $sub->id),
             'is_visible' => array_key_exists('is_visible', $validated)
                 ? (bool) $validated['is_visible']
                 : $sub->is_visible,
@@ -293,6 +266,7 @@ class CategoryController extends Controller
                 'category_id' => $sub->category_id,
                 'name' => $sub->name,
                 'slug' => $sub->slug,
+                'play_style' => $sub->play_style,
                 'is_visible' => (bool) $sub->is_visible,
                 'products_count' => (int) $sub->products_count,
             ],
@@ -324,11 +298,49 @@ class CategoryController extends Controller
         ]);
     }
 
+    private function categoryRelations(): array
+    {
+        return [
+            'subcategories' => fn ($q) => $q->withCount('products')->orderBy('id'),
+            'products:id,subcategory_id,warranty_months',
+        ];
+    }
+
+    private function validateCategory(Request $request): array
+    {
+        return $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'slug' => ['nullable', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'image_url' => ['nullable', 'string', 'max:255'],
+            'is_visible' => ['sometimes', 'boolean'],
+        ], [
+            'name.required' => 'Vui lòng nhập tên danh mục.',
+            'image.max' => 'Ảnh danh mục không được vượt quá 4 MB.',
+            'image.mimes' => 'Chỉ hỗ trợ ảnh JPG, PNG và WEBP.',
+            'image.image' => 'Tệp tải lên phải là hình ảnh.',
+        ]);
+    }
+
+    private function deleteUnusedImage(?string $url): void
+    {
+        if (! $url || ! preg_match('~^/storage/categories/[a-zA-Z0-9]{40}\.(?:jpe?g|png|webp)$~D', $url)) {
+            return;
+        }
+
+        if (! Category::query()->where('image_url', $url)->exists()) {
+            Storage::disk('public')->delete(Str::after($url, '/storage/'));
+        }
+    }
+
     private function resolveCategoryImage(Request $request, ?string $imageUrl): ?string
     {
         $file = $request->file('image');
         if ($file instanceof UploadedFile) {
             $path = Storage::disk('public')->putFile('categories', $file);
+
+            abort_unless($path, 500, 'Không thể lưu ảnh danh mục.');
 
             return '/storage/'.$path;
         }
@@ -336,39 +348,24 @@ class CategoryController extends Controller
         return filled($imageUrl) ? trim((string) $imageUrl) : null;
     }
 
-    private function generateUniqueCategorySlug(string $source, ?int $ignoreId = null): string
+    /**
+     * @param  class-string<Category|Subcategory>  $model
+     */
+    private function generateUniqueSlug(string $model, string $source, ?int $ignoreId = null): string
     {
-        $base = Str::slug($source) ?: 'danh-muc';
-        $candidate = $base;
+        $base = Str::slug($source) ?: ($model === Category::class ? 'danh-muc' : 'danh-muc-con');
+        $candidate = substr($base, 0, 255);
         $attempt = 0;
 
         while (
-            Category::query()
+            $model::query()
                 ->where('slug', $candidate)
                 ->when($ignoreId !== null, fn ($q) => $q->where('id', '!=', $ignoreId))
                 ->exists()
         ) {
             $attempt++;
-            $candidate = "{$base}-{$attempt}";
-        }
-
-        return $candidate;
-    }
-
-    private function generateUniqueSubcategorySlug(string $source, ?int $ignoreId = null): string
-    {
-        $base = Str::slug($source) ?: 'danh-muc-con';
-        $candidate = $base;
-        $attempt = 0;
-
-        while (
-            Subcategory::query()
-                ->where('slug', $candidate)
-                ->when($ignoreId !== null, fn ($q) => $q->where('id', '!=', $ignoreId))
-                ->exists()
-        ) {
-            $attempt++;
-            $candidate = "{$base}-{$attempt}";
+            $suffix = '-'.$attempt;
+            $candidate = substr($base, 0, 255 - strlen($suffix)).$suffix;
         }
 
         return $candidate;
@@ -405,6 +402,7 @@ class CategoryController extends Controller
                 'id' => $sub->id,
                 'name' => $sub->name,
                 'slug' => $sub->slug,
+                'play_style' => $sub->play_style,
                 'is_visible' => (bool) $sub->is_visible,
                 'products_count' => (int) $sub->products_count,
             ])->values()->all(),

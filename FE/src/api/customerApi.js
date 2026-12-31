@@ -46,9 +46,44 @@ export function formatDateOnlyVN(dateStr) {
   return `${parts[2]}/${parts[1]}/${parts[0]}`
 }
 
-export async function getCartApi() {
-  const { data } = await api.get('/cart')
+export async function getCartApi(couponCode) {
+  const { data } = await api.get('/cart', { params: { coupon_code: couponCode } })
   return data.data
+}
+
+export async function addCartItemsApi(items) {
+  const { data } = await api.post('/cart/items', { items })
+  return data.data
+}
+
+export async function selectCartItemsApi(ids, couponCode) {
+  const { data } = await api.patch('/cart/selection', { item_ids: ids, coupon_code: couponCode || null })
+  return data.data
+}
+
+export async function updateCartItemApi(id, quantity) {
+  const { data } = await api.patch(`/cart/items/${id}`, { quantity })
+  return data.data
+}
+
+export async function removeCartItemApi(id) {
+  const { data } = await api.delete(`/cart/items/${id}`)
+  return data.data
+}
+
+export async function previewBuyNowApi(params) {
+  const { data } = await api.get('/orders/preview', { params })
+  return data.data
+}
+
+export async function placeOrderApi(payload) {
+  const { data } = await api.post('/orders', payload)
+  return mapOrderFromApi(data.data)
+}
+
+export async function cancelOrderApi(code, reason) {
+  const { data } = await api.post(`/orders/${encodeURIComponent(code)}/cancel`, { reason })
+  return mapOrderFromApi(data.data)
 }
 
 export async function addCartItemApi({ productVariantId, quantity = 1 }) {
@@ -56,18 +91,6 @@ export async function addCartItemApi({ productVariantId, quantity = 1 }) {
     product_variant_id: productVariantId,
     quantity,
   })
-  return data
-}
-
-export async function updateCartItemApi(cartItemId, quantity) {
-  const { data } = await api.patch(`/cart/items/${encodeURIComponent(cartItemId)}`, {
-    quantity,
-  })
-  return data
-}
-
-export async function removeCartItemApi(cartItemId) {
-  const { data } = await api.delete(`/cart/items/${encodeURIComponent(cartItemId)}`)
   return data
 }
 
@@ -116,16 +139,6 @@ export async function createOrderApi({
     coupon_code: couponCode || undefined,
     customer_note: customerNote || undefined,
     items: items || undefined,
-  })
-  return {
-    message: data.message,
-    order: mapOrderFromApi(data.data),
-  }
-}
-
-export async function cancelOrderApi(idOrCode, cancelReason = '') {
-  const { data } = await api.post(`/orders/${encodeURIComponent(idOrCode)}/cancel`, {
-    cancel_reason: cancelReason || undefined,
   })
   return {
     message: data.message,
@@ -190,6 +203,7 @@ export async function setDefaultAddressApi(id) {
 export function mapCartItemFromApi(item) {
   return {
     id: item.id,
+    selected: item.is_selected,
     key: item.key || `variant-${item.product_variant_id}`,
     productVariantId: item.product_variant_id,
     productId: item.product_id,
@@ -240,6 +254,8 @@ export function mapOrderFromApi(order) {
 
   return {
     dbId: order.id,
+    cancelReason: order.cancel_reason,
+    canCancel: order.status === 'pending' && paymentMethod === 'cod' && paymentStatusKey !== 'succeeded',
     id: order.code || `GM-${String(order.id).padStart(4, '0')}`,
     date: placedFormatted,
     placedAtText,

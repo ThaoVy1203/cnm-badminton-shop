@@ -139,7 +139,7 @@ function OrdersPage({
                           />
                           <div className="order-item__info">
                             <p className="order-item__name">{item.name}</p>
-                            <p className="order-item__variant">{item.variant}</p>
+                            <p className="order-item__variant">{item.variant} · SL {item.quantity}</p>
                           </div>
                         </div>
                         <span className="order-item__price tabular-nums">
@@ -164,7 +164,7 @@ function OrdersPage({
                       </div>
 
                       <div className="order-card__actions">
-                        {order.status === 'pending' && (
+                        {order.canCancel && (
                           <button
                             type="button"
                             className="order-btn order-btn--danger"

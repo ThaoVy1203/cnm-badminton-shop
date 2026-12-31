@@ -41,13 +41,16 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::get('/cart', [CartController::class, 'show']);
-    Route::post('/cart/items', [CartController::class, 'addItem']);
-    Route::patch('/cart/items/{id}', [CartController::class, 'updateItem'])->whereNumber('id');
-    Route::delete('/cart/items/{id}', [CartController::class, 'removeItem'])->whereNumber('id');
+    Route::patch('/cart/selection', [CartController::class, 'select']);
+    Route::post('/cart/items', [CartController::class, 'store']);
+    Route::patch('/cart/items/{item}', [CartController::class, 'update'])->whereNumber('item');
+    Route::delete('/cart/items/{item}', [CartController::class, 'destroy'])->whereNumber('item');
+
     Route::delete('/cart', [CartController::class, 'clear']);
 
     Route::post('/coupons/apply', [CouponController::class, 'apply']);
 
+    Route::get('/orders/preview', [OrderController::class, 'preview']);
     Route::get('/orders', [OrderController::class, 'index']);
     Route::post('/orders', [OrderController::class, 'store']);
     Route::get('/orders/{idOrCode}', [OrderController::class, 'show']);

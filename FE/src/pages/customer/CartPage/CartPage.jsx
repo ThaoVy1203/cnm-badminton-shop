@@ -3,7 +3,12 @@ import { formatPrice } from '../../../data/products'
 import './CartPage.css'
 
 function CartPage({
+  saving,
+  selectionPending,
   cartItems,
+  selectedItems,
+  cartCount,
+  onSelection,
   subtotal,
   shipping,
   discount,
@@ -16,21 +21,24 @@ function CartPage({
   onNavigate,
   onViewDetail,
 }) {
+  const updating = saving || selectionPending
+  const allSelected = selectedItems.length === cartItems.length
+  const partiallySelected = selectedItems.length > 0 && !allSelected
+  const cannotCheckout = saving || !selectedItems.length || selectedItems.some((item) => item.quantity > item.stockQuantity)
   const [promoInput, setPromoInput] = useState(promoCode || '')
   const [promoMessage, setPromoMessage] = useState('')
-  const [isApplyingPromo, setIsApplyingPromo] = useState(false)
+
+  function selectItems(items) {
+    setPromoMessage('')
+    onSelection(items.map((item) => item.id))
+  }
 
   const handleApplyPromo = async (event) => {
     event.preventDefault()
-    if (isApplyingPromo) return
-    setIsApplyingPromo(true)
-    try {
-      const result = await onApplyPromo?.(promoInput)
-      if (result?.message) {
-        setPromoMessage(result.message)
-      }
-    } finally {
-      setIsApplyingPromo(false)
+    if (updating) return
+    const result = await onApplyPromo?.(promoInput)
+    if (result?.message) {
+      setPromoMessage(result.ok ? '' : result.message)
     }
   }
 
@@ -40,7 +48,7 @@ function CartPage({
         <div className="cart-head">
           <div className="cart-head__title-group">
             <h1 className="cart-head__title">Giỏ hàng của bạn</h1>
-            <span className="cart-head__count tabular-nums">({totalQty} sản phẩm)</span>
+            <span className="cart-head__count tabular-nums">({cartCount} sản phẩm)</span>
           </div>
           <a
             href="#/products"
@@ -62,8 +70,32 @@ function CartPage({
           <div className="cart-items-col">
             {cartItems.length > 0 ? (
               <div className="cart-items-list">
+                <div className="cart-selection">
+                  <label>
+                    <input
+                      className="cart-check"
+                      type="checkbox"
+                      checked={allSelected}
+                      ref={(el) => { if (el) el.indeterminate = partiallySelected }}
+                      disabled={saving}
+                      onChange={(event) => selectItems(event.target.checked ? cartItems : [])}
+                    />
+                    Chọn tất cả
+                  </label>
+                  <span aria-live="polite">Đã chọn {totalQty}/{cartCount} sản phẩm</span>
+                </div>
                 {cartItems.map((item) => (
                   <article key={item.key} className="cart-item">
+                    <input
+                      type="checkbox"
+                      className="cart-check"
+                      checked={item.selected}
+                      disabled={saving}
+                      aria-label={`Chọn ${item.name} · ${item.variant}`}
+                      onChange={(event) => selectItems(event.target.checked
+                        ? [...selectedItems, item]
+                        : selectedItems.filter((line) => line.id !== item.id))}
+                    />
                     <a
                       href={`#/products/${item.productId}`}
                       className="cart-item__media"
@@ -88,6 +120,9 @@ function CartPage({
                         {item.name}
                       </a>
                       <span className="cart-item__variant">Phân loại: {item.variant}</span>
+                      {item.quantity > item.stockQuantity && (
+                        <span role="alert">Chỉ còn {item.stockQuantity} sản phẩm. Hãy giảm số lượng hoặc xóa.</span>
+                      )}
                     </div>
 
                     <div className="cart-item__controls">
@@ -96,7 +131,8 @@ function CartPage({
                           type="button"
                           aria-label="Giảm số lượng"
                           className="cart-qty__btn"
-                          onClick={() => onUpdateQty?.(item.key, -1)}
+                          disabled={updating || item.quantity <= 1 || !item.stockQuantity}
+                          onClick={() => onUpdateQty?.(item, -1)}
                         >
                           <span className="material-symbols-outlined" aria-hidden="true">
                             remove
@@ -107,7 +143,8 @@ function CartPage({
                           type="button"
                           aria-label="Tăng số lượng"
                           className="cart-qty__btn"
-                          onClick={() => onUpdateQty?.(item.key, 1)}
+                          disabled={updating || item.quantity >= item.stockQuantity}
+                          onClick={() => onUpdateQty?.(item, 1)}
                         >
                           <span className="material-symbols-outlined" aria-hidden="true">
                             add
@@ -128,7 +165,8 @@ function CartPage({
                         type="button"
                         aria-label="Xóa sản phẩm"
                         className="cart-item__remove"
-                        onClick={() => onRemoveItem?.(item.key)}
+                        disabled={updating}
+                        onClick={() => onRemoveItem?.(item)}
                       >
                         <span className="material-symbols-outlined" aria-hidden="true">
                           delete
@@ -175,10 +213,11 @@ function CartPage({
                   onChange={(event) => setPromoInput(event.target.value)}
                   className="cart-promo__input"
                 />
-                <button type="submit" className="cart-promo__btn" disabled={isApplyingPromo}>
-                  {isApplyingPromo ? 'Đang kiểm tra...' : 'Áp dụng'}
+                <button disabled={updating || !totalQty} type="submit" className="cart-promo__btn">
+                  Áp dụng
                 </button>
               </div>
+              {promoCode && <p>Mã đang áp dụng {promoCode}. Khi sửa giỏ, hãy áp dụng lại mã.</p>}
               {promoMessage && <p className="cart-promo__feedback">{promoMessage}</p>}
             </form>
 
@@ -190,7 +229,7 @@ function CartPage({
               <div className="cart-breakdown__row">
                 <span>Phí vận chuyển</span>
                 <strong className="cart-breakdown__shipping tabular-nums">
-                  {shipping === 0 ? 'Miễn phí' : formatPrice(shipping)}
+                  {!totalQty ? '—' : shipping === 0 ? 'Miễn phí' : formatPrice(shipping)}
                 </strong>
               </div>
               {discount > 0 && (
@@ -207,21 +246,17 @@ function CartPage({
               </div>
             </div>
 
-            <a
-              href="#/checkout"
-              className={`cart-summary__cta ${cartItems.length === 0 ? 'cart-summary__cta--disabled' : ''}`}
-              aria-disabled={cartItems.length === 0}
-              onClick={(event) => {
-                event.preventDefault()
-                if (cartItems.length === 0) return
-                onNavigate?.('checkout')
-              }}
+            <button
+              type="button"
+              className={`cart-summary__cta ${cannotCheckout ? 'cart-summary__cta--disabled' : ''}`}
+              disabled={cannotCheckout}
+              onClick={() => onNavigate?.('checkout')}
             >
-              Tiến hành thanh toán
-            </a>
+              Tiến hành thanh toán ({totalQty})
+            </button>
 
             <p className="cart-summary__note">
-              Miễn phí vận chuyển cho đơn hàng từ 1.000.000₫
+              {totalQty ? 'Miễn phí vận chuyển cho đơn hàng từ 1.000.000₫' : 'Chọn sản phẩm để thanh toán.'}
             </p>
           </aside>
         </div>

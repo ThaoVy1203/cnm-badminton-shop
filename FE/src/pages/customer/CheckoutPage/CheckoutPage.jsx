@@ -1,8 +1,51 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatPrice } from '../../../data/products'
+import { mapCartItemFromApi, previewBuyNowApi } from '../../../api/customerApi'
 import './CheckoutPage.css'
 
-function CheckoutPage({
+function DirectCheckout({ query, ...props }) {
+  const [quote, setQuote] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    const params = new URLSearchParams(query)
+    const item = {
+      product_variant_id: Number(params.get('variant')),
+      quantity: Number(params.get('quantity')),
+    }
+    previewBuyNowApi(item).then((data) => {
+      if (active) setQuote({ ...data, item })
+    }).catch(() => {
+      if (active) setError('Không thể mua sản phẩm với phân loại hoặc số lượng này. Vui lòng chọn lại.')
+    })
+    return () => { active = false }
+  }, [query])
+
+  if (!quote) return (
+    <section className="checkout-section container" role="status">
+      <p>{error || 'Đang kiểm tra sản phẩm…'}</p>
+      {error && <a href="#/products">Quay lại danh sách sản phẩm</a>}
+    </section>
+  )
+
+  return <CheckoutForm
+    {...props}
+    cartItems={quote.items.map(mapCartItemFromApi)}
+    totalQty={quote.summary.total_qty}
+    subtotal={quote.summary.subtotal}
+    shipping={quote.summary.shipping_fee}
+    discount={quote.summary.discount}
+    total={quote.summary.total}
+    onPlaceOrder={(form, method) => props.onPlaceOrder(form, method, quote)}
+  />
+}
+
+function CheckoutPage({ query, ...props }) {
+  return query == null ? <CheckoutForm {...props} /> : <DirectCheckout key={query} query={query} {...props} />
+}
+
+function CheckoutForm({
+  saving,
   cartItems,
   subtotal,
   shipping,
@@ -25,8 +68,6 @@ function CheckoutPage({
   }
   const [paymentMethod, setPaymentMethod] = useState('cod')
   const [orderSubmitted, setOrderSubmitted] = useState(null)
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [submitError, setSubmitError] = useState('')
   const successRef = useRef(null)
 
   const handleFieldChange = (field) => (event) => {
@@ -35,50 +76,22 @@ function CheckoutPage({
 
   const handleSubmit = async (event) => {
     event.preventDefault()
-    if ((cartItems.length === 0 && !orderSubmitted) || isSubmitting) return
+    if (!cartItems.length || orderSubmitted || saving) return
+    const order = await onPlaceOrder(formData, paymentMethod)
+    if (!order) return
+    setOrderSubmitted({
+      code: order.id,
+      items: cartItems,
+      subtotal: order.subtotal,
+      shipping: order.shippingFee,
+      discount: order.discountAmount,
+      total: order.total,
+      totalQty,
+    })
 
-    setSubmitError('')
-    setIsSubmitting(true)
-
-    const snapshotItems = [...cartItems]
-    const snapshotSubtotal = subtotal
-    const snapshotShipping = shipping
-    const snapshotDiscount = discount
-    const snapshotTotal = total
-    const snapshotQty = totalQty
-
-    try {
-      const result = await onPlaceOrder?.({
-        recipientName: formData.name.trim(),
-        recipientPhone: formData.phone.trim(),
-        recipientEmail: formData.email.trim(),
-        shippingAddress: formData.address.trim(),
-        paymentMethod,
-        customerNote: formData.note.trim(),
-      })
-
-      if (result?.ok === false) {
-        setSubmitError(result.message || 'Không thể đặt hàng. Vui lòng thử lại.')
-        return
-      }
-
-      const createdOrder = result?.order
-      setOrderSubmitted({
-        code: createdOrder?.id || 'GM-NEW',
-        items: createdOrder?.items || snapshotItems,
-        subtotal: createdOrder?.subtotal ?? snapshotSubtotal,
-        shipping: createdOrder?.shippingFee ?? snapshotShipping,
-        discount: createdOrder?.discountAmount ?? snapshotDiscount,
-        total: createdOrder?.total ?? snapshotTotal,
-        totalQty: snapshotQty,
-      })
-
-      requestAnimationFrame(() => {
-        successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      })
-    } finally {
-      setIsSubmitting(false)
-    }
+    requestAnimationFrame(() => {
+      successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
   }
 
   const displayItems = orderSubmitted ? orderSubmitted.items : cartItems
@@ -109,14 +122,14 @@ function CheckoutPage({
               </div>
             </div>
             <a
-              href="#/home"
+              href="#/orders"
               className="checkout-success__btn"
               onClick={(event) => {
                 event.preventDefault()
-                onNavigate?.('home')
+                onNavigate?.('orders')
               }}
             >
-              Về trang chủ
+              Xem đơn hàng
             </a>
           </div>
         )}
@@ -230,13 +243,14 @@ function CheckoutPage({
                     type="radio"
                     name="payment-method"
                     value="stripe"
+                    disabled
                     checked={paymentMethod === 'stripe'}
                     onChange={() => setPaymentMethod('stripe')}
                   />
                   <div>
                     <p className="payment-option__title">Thẻ quốc tế (Visa / Mastercard)</p>
                     <p className="payment-option__desc">
-                      Thanh toán trực tuyến bảo mật qua cổng Stripe.
+                      Stripe chưa khả dụng. Vui lòng chọn COD.
                     </p>
                   </div>
                 </label>
@@ -298,22 +312,12 @@ function CheckoutPage({
               </div>
             </div>
 
-            {submitError && (
-              <p className="checkout-empty-note" style={{ color: '#c62828', marginBottom: '12px' }} role="alert">
-                {submitError}
-              </p>
-            )}
-
             <button
               type="submit"
               className="checkout-submit-btn"
-              disabled={cartItems.length === 0 || Boolean(orderSubmitted) || isSubmitting}
+              disabled={saving || cartItems.length === 0 || Boolean(orderSubmitted)}
             >
-              {isSubmitting
-                ? 'Đang xử lý...'
-                : orderSubmitted
-                  ? 'Đã đặt hàng'
-                  : 'Đặt hàng ngay'}
+              {saving ? 'Đang xử lý…' : orderSubmitted ? 'Đã đặt hàng' : 'Đặt hàng ngay'}
             </button>
 
             <a

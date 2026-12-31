@@ -63,7 +63,7 @@ class CouponController extends Controller
         }
 
         $subtotal = 0;
-        foreach ($cart->items as $item) {
+        foreach ($cart->items->where('is_selected', true) as $item) {
             $product = $item->productVariant?->product;
             if (! $product) {
                 continue;

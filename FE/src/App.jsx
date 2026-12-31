@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   exchangeSocialCodeApi,
   getMeApi,
@@ -9,24 +9,19 @@ import {
 } from './api/authApi'
 import { clearAuthToken, getAuthToken, setAuthToken } from './api/axios'
 import {
-  addCartItemApi,
-  applyCouponApi,
-  cancelOrderApi,
   createAddressApi,
-  createOrderApi,
   deleteAddressApi,
   getAddressesApi,
   getCartApi,
   getOrdersApi,
-  mapCartItemFromApi,
-  removeCartItemApi,
   setDefaultAddressApi,
   updateAddressApi,
-  updateCartItemApi,
 } from './api/customerApi'
+import { useShopping } from './api/useShopping'
 import { ADMIN_NAV_ITEMS } from './data/adminNav'
 import AdminLayout from './layouts/AdminLayout/AdminLayout'
 import CustomerLayout from './layouts/CustomerLayout/CustomerLayout'
+import CancelOrderDialog from './pages/customer/OrdersPage/CancelOrderDialog'
 import CategoryManagePage from './pages/admin/CategoryManagePage/CategoryManagePage'
 import DashboardPage from './pages/admin/DashboardPage/DashboardPage'
 import EmailManagePage from './pages/admin/EmailManagePage/EmailManagePage'
@@ -143,7 +138,7 @@ function getRouteFromHash() {
     return { ...DEFAULT_ROUTE, page: 'cart' }
   }
   if (hash.startsWith('#/checkout')) {
-    return { ...DEFAULT_ROUTE, page: 'checkout' }
+    return { ...DEFAULT_ROUTE, page: 'checkout', query: hash.split('?')[1] }
   }
   const orderDetailMatch = hash.match(/^#\/orders\/([^/?#]+)/)
   if (orderDetailMatch) {
@@ -254,12 +249,11 @@ function App() {
   const [isCheckingAuth, setIsCheckingAuth] = useState(() => Boolean(getAuthToken()))
   const [authNotice, setAuthNotice] = useState('')
   const [authNoticeType, setAuthNoticeType] = useState('info')
-  const [cartItems, setCartItems] = useState([])
+  const [cart, setCart] = useState(null)
   const [orders, setOrders] = useState([])
+  const [cancelCode, setCancelCode] = useState(null)
   const [addresses, setAddresses] = useState([])
   const [isLoadingCustomerData, setIsLoadingCustomerData] = useState(false)
-  const [promoCode, setPromoCode] = useState('')
-  const [appliedCoupon, setAppliedCoupon] = useState(null)
   const [toastMessage, setToastMessage] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [adminSearchQuery, setAdminSearchQuery] = useState('')
@@ -316,23 +310,6 @@ function App() {
     closeUserSubViewRef.current = fn
   }, [])
 
-  const cartSummary = useMemo(() => {
-    const totalQty = cartItems.reduce((sum, item) => sum + item.quantity, 0)
-    const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
-    const shipping = subtotal >= 1000000 || subtotal === 0 ? 0 : 30000
-    let discount = 0
-    if (appliedCoupon && subtotal >= Number(appliedCoupon.min_order_amount ?? 0)) {
-      discount =
-        appliedCoupon.discount_type === 'fixed'
-          ? Math.min(subtotal, Number(appliedCoupon.discount_value ?? 0))
-          : Math.min(
-              subtotal,
-              Math.round(subtotal * (Number(appliedCoupon.discount_value ?? 0) / 100)),
-            )
-    }
-    const total = Math.max(0, subtotal + shipping - discount)
-    return { totalQty, subtotal, shipping, discount, total }
-  }, [cartItems, appliedCoupon])
 
   useEffect(() => {
     const syncRouteFromUrl = () => {
@@ -381,6 +358,7 @@ function App() {
     getMeApi()
       .then((data) => {
         if (!isMounted) return
+        setIsLoadingCustomerData(true)
         setCurrentUser(normalizeUser(data.user))
       })
       .catch(() => {
@@ -401,7 +379,7 @@ function App() {
   useEffect(() => {
     const handleUnauthorized = () => {
       setCurrentUser(null)
-      setCartItems([])
+      setCart(null)
       setOrders([])
       setAddresses([])
       setAuthNotice('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.')
@@ -420,15 +398,18 @@ function App() {
 
     let isMounted = true
     Promise.all([
-      getCartApi().catch(() => null),
-      getOrdersApi().catch(() => ({ items: [] })),
+      getCartApi(),
+      getOrdersApi(),
       getAddressesApi().catch(() => []),
     ])
       .then(([cartData, ordersData, addressList]) => {
         if (!isMounted) return
-        setCartItems((cartData?.items || []).map(mapCartItemFromApi))
+        setCart(cartData)
         setOrders(ordersData?.items || [])
         setAddresses(addressList || [])
+      })
+      .catch(() => {
+        if (isMounted) showToast("Không tải được dữ liệu tài khoản. Vui lòng tải lại trang.")
       })
       .finally(() => {
         if (!isMounted) return
@@ -438,7 +419,7 @@ function App() {
     return () => {
       isMounted = false
     }
-  }, [currentUser?.id])
+  }, [currentUser?.id, showToast])
 
   const handleEmailCampaignSent = useCallback(() => {
     setEmailSent(true)
@@ -595,6 +576,8 @@ function App() {
       setAuthNoticeType('info')
       if (normalized?.role === 'admin') {
         pushRoute({ ...DEFAULT_ROUTE, page: 'admin', adminTab: 'dashboard' })
+      } else if (window.location.hash.startsWith('#/checkout?')) {
+        setRoute(getRouteFromHash())
       } else {
         pushRoute({ ...DEFAULT_ROUTE, page: 'home' })
       }
@@ -607,11 +590,9 @@ function App() {
     const token = getAuthToken()
     clearAuthToken()
     setCurrentUser(null)
-    setCartItems([])
+    setCart(null)
     setOrders([])
     setAddresses([])
-    setPromoCode('')
-    setAppliedCoupon(null)
     pushRoute({ ...DEFAULT_ROUTE, page: 'home' })
     showToast('Đã đăng xuất.')
 
@@ -697,164 +678,21 @@ function App() {
     [handleNavigate],
   )
 
-  const handleAddToCart = useCallback(
-    async (product, quantity = 1, _variantText, explicitVariantId = null) => {
-      if (!currentUser) {
-        setAuthNotice('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng.')
-        setAuthNoticeType('info')
-        pushRoute({ ...DEFAULT_ROUTE, page: 'login' })
-        return false
-      }
+  const {
+    selectedItems, cartCount, handleSelection, selectionPending,
+    saving, cartItems, cartSummary, promoCode, addProduct, handleApplyPromo, handlePlaceOrder,
+    handleCancelOrder, handleReorder, handleUpdateCartQty, handleRemoveCartItem,
+  } = useShopping({ cart, setCart, setOrders, showToast, loading: isLoadingCustomerData, navigate: handleNavigate })
 
-      const variantId =
-        explicitVariantId || product?.defaultVariant?.id || product?.variants?.[0]?.id
-      if (!variantId) {
-        showToast('Sản phẩm hiện chưa có phân loại khả dụng.')
-        return false
-      }
-
-      try {
-        const res = await addCartItemApi({
-          productVariantId: variantId,
-          quantity,
-        })
-        setCartItems((res?.data?.items || []).map(mapCartItemFromApi))
-        const label =
-          quantity > 1
-            ? `${quantity} × "${product.shortName || product.name}"`
-            : `"${product.shortName || product.name}"`
-        showToast(`Đã thêm ${label} vào giỏ`)
-        return true
-      } catch (error) {
-        showToast(extractApiError(error, 'Không thể thêm sản phẩm vào giỏ hàng.'))
-        return false
-      }
-    },
-    [currentUser, pushRoute, showToast],
-  )
-
-  const handleUpdateCartQty = useCallback(
-    async (itemKey, delta) => {
-      const target = cartItems.find((item) => item.key === itemKey || item.id === itemKey)
-      if (!target?.id) return
-
-      const nextQty = Math.max(1, target.quantity + delta)
-      try {
-        const res = await updateCartItemApi(target.id, nextQty)
-        setCartItems((res?.data?.items || []).map(mapCartItemFromApi))
-      } catch (error) {
-        showToast(extractApiError(error, 'Không thể cập nhật số lượng.'))
-      }
-    },
-    [cartItems, showToast],
-  )
-
-  const handleRemoveCartItem = useCallback(
-    async (itemKey) => {
-      const target = cartItems.find((item) => item.key === itemKey || item.id === itemKey)
-      if (!target?.id) return
-
-      try {
-        const res = await removeCartItemApi(target.id)
-        setCartItems((res?.data?.items || []).map(mapCartItemFromApi))
-        showToast('Đã xóa sản phẩm khỏi giỏ hàng.')
-      } catch (error) {
-        showToast(extractApiError(error, 'Không thể xóa sản phẩm khỏi giỏ hàng.'))
-      }
-    },
-    [cartItems, showToast],
-  )
-
-  const handleApplyPromo = useCallback(
-    async (rawCode) => {
-      const cleanCode = (rawCode || '').trim().toUpperCase()
-      if (!cleanCode) {
-        setPromoCode('')
-        setAppliedCoupon(null)
-        return { ok: false, message: 'Vui lòng nhập mã ưu đãi.' }
-      }
-
-      try {
-        const res = await applyCouponApi({
-          code: cleanCode,
-          subtotal: cartSummary.subtotal,
-        })
-        setPromoCode(res.data.code)
-        setAppliedCoupon(res.data)
-        return { ok: true, message: res.message }
-      } catch (error) {
-        setPromoCode('')
-        setAppliedCoupon(null)
-        return {
-          ok: false,
-          message: extractApiError(error, 'Mã ưu đãi không hợp lệ hoặc đã hết hạn.'),
-        }
-      }
-    },
-    [cartSummary.subtotal],
-  )
-
-  const handlePlaceOrder = useCallback(
-    async (checkoutPayload) => {
-      try {
-        const res = await createOrderApi({
-          ...checkoutPayload,
-          couponCode: promoCode || undefined,
-        })
-        const createdOrder = res.order
-        setOrders((prev) => [createdOrder, ...prev])
-        setCartItems([])
-        setPromoCode('')
-        setAppliedCoupon(null)
-        showToast(`Đặt hàng thành công (#${createdOrder.id})`)
-        return { ok: true, order: createdOrder }
-      } catch (error) {
-        const message = extractApiError(error, 'Không thể đặt hàng. Vui lòng kiểm tra lại thông tin.')
-        showToast(message)
-        return { ok: false, message }
-      }
-    },
-    [promoCode, showToast],
-  )
-
-  const handleCancelOrder = useCallback(
-    async (orderId) => {
-      try {
-        const res = await cancelOrderApi(orderId, 'Khách hàng hủy đơn')
-        const updated = res.order
-        setOrders((prev) =>
-          prev.map((order) => (order.id === updated.id || order.dbId === updated.dbId ? updated : order)),
-        )
-        showToast(`Đã hủy đơn hàng #${updated.id}`)
-        return { ok: true, order: updated }
-      } catch (error) {
-        const message = extractApiError(error, 'Không thể hủy đơn hàng.')
-        showToast(message)
-        return { ok: false, message }
-      }
-    },
-    [showToast],
-  )
-
-  const handleReorder = useCallback(
-    async (order) => {
-      for (const orderItem of order.items) {
-        if (!orderItem.productVariantId) continue
-        await handleAddToCart(
-          {
-            id: orderItem.productId || orderItem.id,
-            name: orderItem.name,
-            shortName: orderItem.name,
-          },
-          orderItem.quantity || 1,
-          orderItem.variant,
-          orderItem.productVariantId,
-        )
-      }
-      handleNavigate('cart')
-    },
-    [handleAddToCart, handleNavigate],
-  )
+  function handleAddToCart(...args) {
+    if (!currentUser) {
+      setAuthNotice('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng.')
+      setAuthNoticeType('info')
+      pushRoute({ ...DEFAULT_ROUTE, page: 'login' })
+      return
+    }
+    return addProduct(...args)
+  }
 
   const handleSearchSubmit = useCallback(() => {
     if (route.page === 'home') {
@@ -987,7 +825,7 @@ function App() {
     return (
       <CustomerLayout
         activePage="home"
-        cartCount={currentUser ? cartSummary.totalQty : 0}
+        cartCount={currentUser ? cartCount : 0}
         toastMessage={toastMessage || 'Bạn không có quyền truy cập trang quản trị.'}
         searchQuery={searchQuery}
         currentUser={currentUser}
@@ -1387,7 +1225,7 @@ function App() {
   return (
     <CustomerLayout
       activePage={headerActivePage}
-      cartCount={currentUser ? cartSummary.totalQty : 0}
+      cartCount={currentUser ? cartCount : 0}
       toastMessage={toastMessage}
       searchQuery={searchQuery}
       currentUser={currentUser}
@@ -1433,6 +1271,11 @@ function App() {
 
       {route.page === 'cart' && (
         <CartPage
+          selectionPending={selectionPending}
+          cartCount={cartCount}
+          onSelection={handleSelection}
+          selectedItems={selectedItems}
+          saving={saving}
           cartItems={cartItems}
           subtotal={cartSummary.subtotal}
           shipping={cartSummary.shipping}
@@ -1450,7 +1293,9 @@ function App() {
 
       {route.page === 'checkout' && (
         <CheckoutPage
-          cartItems={cartItems}
+          query={route.query}
+          saving={saving || selectionPending}
+          cartItems={selectedItems}
           subtotal={cartSummary.subtotal}
           shipping={cartSummary.shipping}
           discount={cartSummary.discount}
@@ -1467,7 +1312,7 @@ function App() {
         <OrdersPage
           orders={orders}
           isLoading={isLoadingCustomerData}
-          onCancelOrder={handleCancelOrder}
+          onCancelOrder={setCancelCode}
           onReorder={handleReorder}
           onNavigate={handleNavigate}
           onViewOrder={handleViewOrder}
@@ -1479,7 +1324,7 @@ function App() {
           key={route.orderId}
           orderId={route.orderId}
           order={orders.find((item) => item.id === route.orderId) || null}
-          onCancelOrder={handleCancelOrder}
+          onCancelOrder={setCancelCode}
           onNavigate={handleNavigate}
           onViewDetail={handleViewDetail}
           onOpenChat={() => setIsChatOpen(true)}
@@ -1501,6 +1346,15 @@ function App() {
           onUpdatePassword={handleUpdatePassword}
           onLogout={handleLogout}
           onNavigate={handleNavigate}
+        />
+      )}
+
+      {cancelCode && (route.page === 'orders' || route.page === 'order-detail') && (
+        <CancelOrderDialog
+          code={cancelCode}
+          saving={saving}
+          onClose={() => setCancelCode(null)}
+          onSubmit={handleCancelOrder}
         />
       )}
 

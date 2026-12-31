@@ -38,7 +38,7 @@ function OrderDetailPage({
     }
   }, [orderId])
 
-  const order = fetchedOrder || fallbackOrder
+  const order = fallbackOrder?.status === 'cancelled' ? fallbackOrder : fetchedOrder || fallbackOrder
 
   if (isLoading && !order) {
     return (
@@ -109,7 +109,7 @@ function OrderDetailPage({
             </div>
 
             <div className="od-header__actions">
-              {order.status === 'pending' && (
+              {order.canCancel && (
                 <button
                   type="button"
                   className="od-action-btn od-action-btn--danger"
@@ -139,6 +139,8 @@ function OrderDetailPage({
             {order.placedAtText || `${order.date} · ${order.estimatedDelivery || ''}`}
           </p>
         </div>
+
+        {order.cancelReason && <p className="od-note-card__text">Lý do hủy: {order.cancelReason}</p>}
 
         {/* Progress Stepper */}
         {Array.isArray(order.timeline) && order.timeline.length > 0 && (
@@ -239,10 +241,10 @@ function OrderDetailPage({
             <section className="od-card">
               <h2 className="od-card-title od-card-title--divided">Thông tin nhận hàng</h2>
               <div className="od-shipping">
-                <p className="od-shipping__name">{order.recipient || 'Nguyễn Minh Tuấn'}</p>
-                <p className="od-shipping__text tabular-nums">{order.phone || '0905 123 456'}</p>
+                <p className="od-shipping__name">{order.recipient || '—'}</p>
+                <p className="od-shipping__text tabular-nums">{order.phone || '—'}</p>
                 <p className="od-shipping__text">
-                  {order.address || '120 Nguyễn Văn Linh, P.Nam Dương, Q.Hải Châu, TP.Đà Nẵng'}
+                  {order.address || '—'}
                 </p>
               </div>
             </section>

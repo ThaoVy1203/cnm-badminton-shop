@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderTimeline;
+use App\Services\OrderService;
 use App\Support\PaginatesCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -97,7 +98,7 @@ class OrderController extends Controller
     /**
      * Update order status, synchronize timeline steps, and restore stock when cancelling.
      */
-    public function updateStatus(Request $request, string $idOrCode): JsonResponse
+    public function updateStatus(Request $request, string $idOrCode, OrderService $orders): JsonResponse
     {
         $order = $this->findOrderByIdOrCode($idOrCode);
         if (! $order) {
@@ -116,7 +117,7 @@ class OrderController extends Controller
 
         $targetStatus = $validated['status'];
 
-        $updatedOrder = DB::transaction(function () use ($order, $targetStatus, $validated): Order {
+        $updatedOrder = DB::transaction(function () use ($order, $targetStatus, $validated, $orders): Order {
             $lockedOrder = Order::query()
                 ->where('id', $order->id)
                 ->lockForUpdate()
@@ -132,26 +133,13 @@ class OrderController extends Controller
             $now = now();
 
             if ($targetStatus === 'cancelled' && $lockedOrder->status !== 'cancelled') {
-                foreach ($lockedOrder->items as $item) {
-                    $variant = $item->productVariant;
-                    if ($variant) {
-                        $variant->increment('stock_quantity', (int) $item->quantity);
-                        if ($variant->product) {
-                            $nextSold = max(0, (int) $variant->product->sold_count - (int) $item->quantity);
-                            $variant->product->update(['sold_count' => $nextSold]);
-                        }
-                    }
-                }
-
-                if ($lockedOrder->coupon) {
-                    $nextUsed = max(0, (int) $lockedOrder->coupon->used_count - 1);
-                    $lockedOrder->coupon->update(['used_count' => $nextUsed]);
-                }
+                $orders->releaseStock($lockedOrder);
 
                 $reason = trim((string) ($validated['cancel_reason'] ?? '')) ?: 'Quản trị viên hủy đơn';
 
                 $lockedOrder->update([
                     'status' => 'cancelled',
+                    'stock_reserved' => false,
                     'cancel_reason' => $reason,
                     'cancelled_at' => $now,
                 ]);

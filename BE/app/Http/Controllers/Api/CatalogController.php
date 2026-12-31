@@ -7,6 +7,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\StoreSetting;
 use App\Support\PaginatesCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,6 +17,16 @@ use Illuminate\Support\Str;
 class CatalogController extends Controller
 {
     use PaginatesCollection;
+
+    /**
+     * Return public store settings (contact info & free-shipping threshold).
+     */
+    public function storeSettings(): JsonResponse
+    {
+        return response()->json([
+            'data' => StoreSetting::publicConfig(),
+        ]);
+    }
 
     /**
      * List visible categories with their visible subcategories and active product counts.
@@ -84,6 +95,10 @@ class CatalogController extends Controller
     {
         $query = Product::query()
             ->where('is_active', true)
+            ->whereHas('subcategory', fn ($sq) => $sq
+                ->where('is_visible', true)
+                ->whereHas('category', fn ($cq) => $cq->where('is_visible', true))
+            )
             ->with([
                 'brand',
                 'subcategory.category',
@@ -213,6 +228,10 @@ class CatalogController extends Controller
     {
         $product = Product::query()
             ->where('is_active', true)
+            ->whereHas('subcategory', fn ($sq) => $sq
+                ->where('is_visible', true)
+                ->whereHas('category', fn ($cq) => $cq->where('is_visible', true))
+            )
             ->when(
                 ctype_digit($idOrSlug),
                 fn ($q) => $q->where('id', (int) $idOrSlug),

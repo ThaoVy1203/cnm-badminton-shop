@@ -1,104 +1,145 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  getCustomerNotificationsApi,
+  markAllCustomerNotificationsReadApi,
+  markCustomerNotificationReadApi,
+  updateCustomerNotificationPrefsApi,
+} from '../../../api/customerApi'
 import './NotificationsPage.css'
-
-const INITIAL_NOTIFICATIONS = [
-  {
-    id: 1,
-    category: 'orders',
-    categoryLabel: 'Đơn hàng',
-    icon: 'local_shipping',
-    time: '15 phút trước',
-    title: 'Đơn hàng #GM-20261224 đang trên đường giao đến bạn',
-    body: 'Vợt Yonex Astrox 77 Pro đã hoàn tất căng cước 11kg và bàn giao cho đơn vị vận chuyển. Dự kiến giao trong hôm nay.',
-    linkLabel: 'Theo dõi đơn hàng',
-    targetOrderId: 'GM-20261224',
-    unread: true,
-    iconStyle: 'primary',
-  },
-  {
-    id: 2,
-    category: 'payment',
-    categoryLabel: 'Thanh toán',
-    icon: 'payments',
-    time: '35 phút trước',
-    title: 'Thanh toán thành công đơn hàng #GM-20261218',
-    body: 'Giao dịch trị giá 4.150.000₫ qua Stripe đã được xác nhận. Đơn hàng của bạn đang được chuẩn bị.',
-    linkLabel: 'Xem chi tiết đơn hàng',
-    targetOrderId: 'GM-20261218',
-    unread: true,
-    iconStyle: 'container',
-  },
-  {
-    id: 3,
-    category: 'orders',
-    categoryLabel: 'Đơn hàng',
-    icon: 'check_circle',
-    time: '3 ngày trước',
-    title: 'Đơn hàng #GM-20261129 đã giao thành công',
-    body: 'Cảm ơn Nguyễn Minh Tuấn đã mua sắm tại Goodminton. Đừng quên đánh giá sản phẩm để nhận ưu đãi cho đơn hàng tiếp theo.',
-    linkLabel: 'Xem lại đơn hàng',
-    targetOrderId: 'GM-20261129',
-    unread: false,
-    iconStyle: 'muted',
-  },
-  {
-    id: 4,
-    category: 'payment',
-    categoryLabel: 'Thanh toán',
-    icon: 'receipt_long',
-    time: '5 ngày trước',
-    title: 'Thanh toán thành công đơn hàng #GM-20261129',
-    body: 'Đơn hàng trị giá 2.530.000₫ đã được thanh toán hoàn tất khi nhận hàng (COD).',
-    linkLabel: 'Xem lại đơn hàng',
-    targetOrderId: 'GM-20261129',
-    unread: false,
-    iconStyle: 'muted',
-  },
-]
 
 const FILTER_TABS = [
   { id: 'all', label: 'Tất cả' },
   { id: 'unread', label: 'Chưa đọc' },
   { id: 'orders', label: 'Đơn hàng' },
   { id: 'payment', label: 'Thanh toán' },
+  { id: 'reviews', label: 'Đánh giá' },
 ]
 
-function NotificationsPage({ onViewOrder }) {
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS)
+const CATEGORY_META = {
+  orders: { label: 'Đơn hàng', icon: 'local_shipping', iconStyle: 'primary' },
+  payment: { label: 'Thanh toán', icon: 'payments', iconStyle: 'container' },
+  reviews: { label: 'Đánh giá', icon: 'star_rate', iconStyle: 'primary' },
+}
+
+function formatRelativeTime(isoString) {
+  if (!isoString) return ''
+  const date = new Date(isoString)
+  if (Number.isNaN(date.getTime())) return ''
+  const diffMin = Math.floor((Date.now() - date.getTime()) / 60000)
+  if (diffMin < 1) return 'Vừa xong'
+  if (diffMin < 60) return `${diffMin} phút trước`
+  const diffHours = Math.floor(diffMin / 60)
+  if (diffHours < 24) return `${diffHours} giờ trước`
+  const diffDays = Math.floor(diffHours / 24)
+  if (diffDays < 7) return `${diffDays} ngày trước`
+  return date.toLocaleDateString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  })
+}
+
+function NotificationsPage({ onViewOrder, onViewProduct }) {
+  const [notifications, setNotifications] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [errorMessage, setErrorMessage] = useState('')
   const [activeFilter, setActiveFilter] = useState('all')
   const [prefs, setPrefs] = useState({
     orderStatus: true,
     paymentConfirm: true,
   })
+  const [isSavingPrefs, setIsSavingPrefs] = useState(false)
   const [prefsSaved, setPrefsSaved] = useState(false)
 
+  useEffect(() => {
+    let active = true
+    getCustomerNotificationsApi()
+      .then((res) => {
+        if (!active) return
+        setNotifications(res.items || [])
+        setPrefs({
+          orderStatus: Boolean(res.preferences?.order_status ?? true),
+          paymentConfirm: Boolean(res.preferences?.payment_confirm ?? true),
+        })
+        setErrorMessage('')
+      })
+      .catch(() => {
+        if (!active) return
+        setErrorMessage('Không thể tải danh sách thông báo.')
+      })
+      .finally(() => {
+        if (!active) return
+        setIsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
   const unreadCount = useMemo(
-    () => notifications.filter((item) => item.unread).length,
+    () => notifications.filter((item) => !item.is_read).length,
     [notifications],
   )
 
   const visibleNotifications = useMemo(() => {
     return notifications.filter((item) => {
       if (activeFilter === 'all') return true
-      if (activeFilter === 'unread') return item.unread
+      if (activeFilter === 'unread') return !item.is_read
       return item.category === activeFilter
     })
   }, [notifications, activeFilter])
 
-  const handleMarkRead = (id) => {
-    setNotifications((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, unread: false } : item)),
-    )
+  const handleMarkRead = async (id) => {
+    try {
+      await markCustomerNotificationReadApi(id)
+      setNotifications((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, is_read: true } : item)),
+      )
+    } catch {
+      // Giữ trạng thái hiện tại nếu lỗi mạng
+    }
   }
 
-  const handleMarkAllRead = () => {
-    setNotifications((prev) => prev.map((item) => ({ ...item, unread: false })))
+  const handleMarkAllRead = async () => {
+    if (unreadCount === 0) return
+    try {
+      await markAllCustomerNotificationsReadApi()
+      setNotifications((prev) => prev.map((item) => ({ ...item, is_read: true })))
+    } catch {
+      // Giữ trạng thái hiện tại nếu lỗi mạng
+    }
   }
 
-  const handleSavePrefs = (event) => {
+  const handleOpenTarget = async (item) => {
+    if (!item.is_read) {
+      handleMarkRead(item.id)
+    }
+    if (item.target_order_code) {
+      onViewOrder?.(item.target_order_code)
+    } else if (item.target_product_id) {
+      onViewProduct?.(item.target_product_id)
+    }
+  }
+
+  const handleSavePrefs = async (event) => {
     event.preventDefault()
-    setPrefsSaved(true)
-    setTimeout(() => setPrefsSaved(false), 2500)
+    if (isSavingPrefs) return
+    setIsSavingPrefs(true)
+    setPrefsSaved(false)
+    try {
+      const res = await updateCustomerNotificationPrefsApi(prefs)
+      setPrefs({
+        orderStatus: Boolean(res.preferences.order_status),
+        paymentConfirm: Boolean(res.preferences.payment_confirm),
+      })
+      setPrefsSaved(true)
+      setTimeout(() => setPrefsSaved(false), 2500)
+    } catch {
+      setErrorMessage('Không thể lưu tùy chọn thông báo.')
+    } finally {
+      setIsSavingPrefs(false)
+    }
   }
 
   return (
@@ -118,6 +159,7 @@ function NotificationsPage({ onViewOrder }) {
           <button
             type="button"
             className="notif-mark-all-btn"
+            disabled={unreadCount === 0}
             onClick={handleMarkAllRead}
           >
             <span className="material-symbols-outlined" aria-hidden="true">
@@ -150,72 +192,100 @@ function NotificationsPage({ onViewOrder }) {
               })}
             </div>
 
-            {visibleNotifications.length > 0 ? (
+            {isLoading ? (
+              <div className="notif-empty">
+                <p className="notif-empty__desc">Đang tải thông báo...</p>
+              </div>
+            ) : errorMessage ? (
+              <div className="notif-empty">
+                <p className="notif-empty__desc">{errorMessage}</p>
+              </div>
+            ) : visibleNotifications.length > 0 ? (
               <div className="notif-list">
-                {visibleNotifications.map((item) => (
-                  <article
-                    key={item.id}
-                    className={`notif-card ${item.unread ? 'notif-card--unread' : ''}`}
-                  >
-                    <span
-                      className={`notif-card__icon notif-card__icon--${item.unread ? item.iconStyle : 'muted'}`}
+                {visibleNotifications.map((item) => {
+                  const unread = !item.is_read
+                  const meta = CATEGORY_META[item.category] || CATEGORY_META.orders
+                  const hasTarget = Boolean(item.target_order_code || item.target_product_id)
+                  const linkLabel = item.target_order_code
+                    ? 'Xem chi tiết đơn hàng'
+                    : item.target_product_id
+                      ? 'Xem sản phẩm'
+                      : ''
+                  const linkHref = item.target_order_code
+                    ? `#/orders/${item.target_order_code}`
+                    : item.target_product_id
+                      ? `#/products/${item.target_product_id}`
+                      : '#/'
+
+                  return (
+                    <article
+                      key={item.id}
+                      className={`notif-card ${unread ? 'notif-card--unread' : ''}`}
                     >
-                      <span className="material-symbols-outlined" aria-hidden="true">
-                        {item.icon}
-                      </span>
-                    </span>
-
-                    <div className="notif-card__content">
-                      <div className="notif-card__top">
-                        <div className="notif-card__meta">
-                          <span
-                            className={`notif-card__tag ${item.unread ? 'notif-card__tag--unread' : ''}`}
-                          >
-                            {item.categoryLabel}
-                          </span>
-                          <span className="notif-card__time tabular-nums">{item.time}</span>
-                        </div>
-                        {item.unread && (
-                          <span className="notif-card__dot" aria-label="Chưa đọc" />
-                        )}
-                      </div>
-
-                      <h2
-                        className={`notif-card__title ${item.unread ? 'notif-card__title--unread' : ''}`}
+                      <span
+                        className={`notif-card__icon notif-card__icon--${unread ? meta.iconStyle : 'muted'}`}
                       >
-                        {item.title}
-                      </h2>
+                        <span className="material-symbols-outlined" aria-hidden="true">
+                          {meta.icon}
+                        </span>
+                      </span>
 
-                      <p className="notif-card__body">{item.body}</p>
+                      <div className="notif-card__content">
+                        <div className="notif-card__top">
+                          <div className="notif-card__meta">
+                            <span
+                              className={`notif-card__tag ${unread ? 'notif-card__tag--unread' : ''}`}
+                            >
+                              {meta.label}
+                            </span>
+                            <span className="notif-card__time tabular-nums">
+                              {formatRelativeTime(item.created_at)}
+                            </span>
+                          </div>
+                          {unread && (
+                            <span className="notif-card__dot" aria-label="Chưa đọc" />
+                          )}
+                        </div>
 
-                      <div className="notif-card__actions">
-                        <a
-                          href={`#/orders/${item.targetOrderId}`}
-                          className="notif-card__link"
-                          onClick={(event) => {
-                            event.preventDefault()
-                            onViewOrder?.(item.targetOrderId)
-                          }}
+                        <h2
+                          className={`notif-card__title ${unread ? 'notif-card__title--unread' : ''}`}
                         >
-                          <span>{item.linkLabel}</span>
-                          <span className="material-symbols-outlined" aria-hidden="true">
-                            arrow_forward
-                          </span>
-                        </a>
+                          {item.title}
+                        </h2>
 
-                        {item.unread && (
-                          <button
-                            type="button"
-                            className="notif-card__read-btn"
-                            onClick={() => handleMarkRead(item.id)}
-                          >
-                            Đánh dấu đã đọc
-                          </button>
-                        )}
+                        <p className="notif-card__body">{item.body}</p>
+
+                        <div className="notif-card__actions">
+                          {hasTarget && (
+                            <a
+                              href={linkHref}
+                              className="notif-card__link"
+                              onClick={(event) => {
+                                event.preventDefault()
+                                handleOpenTarget(item)
+                              }}
+                            >
+                              <span>{linkLabel}</span>
+                              <span className="material-symbols-outlined" aria-hidden="true">
+                                arrow_forward
+                              </span>
+                            </a>
+                          )}
+
+                          {unread && (
+                            <button
+                              type="button"
+                              className="notif-card__read-btn"
+                              onClick={() => handleMarkRead(item.id)}
+                            >
+                              Đánh dấu đã đọc
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  )
+                })}
               </div>
             ) : (
               <div className="notif-empty">
@@ -233,7 +303,7 @@ function NotificationsPage({ onViewOrder }) {
             <div className="notif-prefs__head">
               <h2 className="notif-prefs__title">Tùy chọn nhận thông báo</h2>
               <p className="notif-prefs__desc">
-                Chọn loại cập nhật bạn muốn nhận qua tài khoản và email.
+                Chọn loại cập nhật bạn muốn nhận khi quản trị viên xử lý đơn hàng và thanh toán.
               </p>
             </div>
 
@@ -242,7 +312,7 @@ function NotificationsPage({ onViewOrder }) {
                 <div>
                   <p className="notif-pref-item__title">Trạng thái đơn hàng</p>
                   <p className="notif-pref-item__desc">
-                    Xác nhận đơn, căng cước và giao hàng
+                    Xác nhận đơn, căng cước, vận chuyển và hủy đơn
                   </p>
                 </div>
                 <input
@@ -258,7 +328,7 @@ function NotificationsPage({ onViewOrder }) {
                 <div>
                   <p className="notif-pref-item__title">Xác nhận thanh toán</p>
                   <p className="notif-pref-item__desc">
-                    Thông báo thanh toán Stripe và COD thành công
+                    Thông báo xác nhận COD, Stripe và hoàn tiền
                   </p>
                 </div>
                 <input
@@ -271,8 +341,12 @@ function NotificationsPage({ onViewOrder }) {
               </label>
 
               <div className="notif-prefs__footer">
-                <button type="submit" className="notif-prefs__submit">
-                  Lưu tùy chọn
+                <button
+                  type="submit"
+                  className="notif-prefs__submit"
+                  disabled={isSavingPrefs}
+                >
+                  {isSavingPrefs ? 'Đang lưu...' : 'Lưu tùy chọn'}
                 </button>
                 {prefsSaved && (
                   <p className="notif-prefs__saved" role="status">

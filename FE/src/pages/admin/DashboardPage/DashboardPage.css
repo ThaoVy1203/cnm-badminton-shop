@@ -123,6 +123,17 @@
   white-space: nowrap;
 }
 
+.year-pill--select {
+  border: 1px solid rgba(15, 76, 58, 0.2);
+  font-family: inherit;
+  cursor: pointer;
+  outline: none;
+}
+
+.year-pill--select:focus {
+  border-color: var(--color-primary);
+}
+
 .revenue-bars {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));

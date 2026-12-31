@@ -116,5 +116,7 @@ class DatabaseSeeder extends Seeder
                 ]
             );
         }
+
+        $this->call(AdminModulesSeeder::class);
     }
 }

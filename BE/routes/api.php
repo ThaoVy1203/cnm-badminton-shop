@@ -3,10 +3,15 @@
 use App\Http\Controllers\Api\AddressController;
 use App\Http\Controllers\Api\Admin\CatalogMetaController as AdminCatalogMetaController;
 use App\Http\Controllers\Api\Admin\CategoryController as AdminCategoryController;
+use App\Http\Controllers\Api\Admin\CouponController as AdminCouponController;
 use App\Http\Controllers\Api\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Api\Admin\EmailController as AdminEmailController;
+use App\Http\Controllers\Api\Admin\NotificationController as AdminNotificationController;
 use App\Http\Controllers\Api\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Api\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Api\Admin\ProductController as AdminProductController;
+use App\Http\Controllers\Api\Admin\ReviewController as AdminReviewController;
+use App\Http\Controllers\Api\Admin\SettingController as AdminSettingController;
 use App\Http\Controllers\Api\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\Admin\WarrantyController as AdminWarrantyController;
 use App\Http\Controllers\Api\AuthController;
@@ -14,7 +19,9 @@ use App\Http\Controllers\Api\CartController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\CouponController;
 use App\Http\Controllers\Api\HealthController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\SocialAuthController;
 use Illuminate\Support\Facades\Route;
 
@@ -32,6 +39,9 @@ Route::get('/categories', [CatalogController::class, 'categories']);
 Route::get('/brands', [CatalogController::class, 'brands']);
 Route::get('/products', [CatalogController::class, 'products']);
 Route::get('/products/{idOrSlug}', [CatalogController::class, 'productDetail']);
+Route::get('/products/{idOrSlug}/reviews', [ReviewController::class, 'indexForProduct']);
+Route::get('/reviews/featured', [ReviewController::class, 'featured']);
+Route::get('/settings/public', [CatalogController::class, 'storeSettings']);
 
 // Authenticated customer routes
 Route::middleware('auth:sanctum')->group(function () {
@@ -49,6 +59,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/cart', [CartController::class, 'clear']);
 
     Route::post('/coupons/apply', [CouponController::class, 'apply']);
+    Route::post('/products/{idOrSlug}/reviews', [ReviewController::class, 'store']);
 
     Route::get('/orders/preview', [OrderController::class, 'preview']);
     Route::get('/orders', [OrderController::class, 'index']);
@@ -61,6 +72,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/addresses/{id}', [AddressController::class, 'update'])->whereNumber('id');
     Route::delete('/addresses/{id}', [AddressController::class, 'destroy'])->whereNumber('id');
     Route::patch('/addresses/{id}/default', [AddressController::class, 'setDefault'])->whereNumber('id');
+
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::patch('/notifications/read-all', [NotificationController::class, 'markAllRead']);
+    Route::patch('/notifications/{id}/read', [NotificationController::class, 'markRead'])->whereNumber('id');
+    Route::put('/notifications/preferences', [NotificationController::class, 'updatePreferences']);
 });
 
 // Admin routes
@@ -110,4 +126,28 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'admin'])->group(function ()
     Route::get('/payments', [AdminPaymentController::class, 'index']);
     Route::get('/payments/{id}', [AdminPaymentController::class, 'show'])->whereNumber('id');
     Route::patch('/payments/{id}', [AdminPaymentController::class, 'update'])->whereNumber('id');
+
+    Route::get('/reviews', [AdminReviewController::class, 'index']);
+    Route::patch('/reviews/{id}/status', [AdminReviewController::class, 'updateStatus'])->whereNumber('id');
+    Route::post('/reviews/{id}/reply', [AdminReviewController::class, 'reply'])->whereNumber('id');
+    Route::delete('/reviews/{id}', [AdminReviewController::class, 'destroy'])->whereNumber('id');
+
+    Route::get('/emails', [AdminEmailController::class, 'index']);
+    Route::patch('/emails/templates/{id}', [AdminEmailController::class, 'toggleTemplate'])->whereNumber('id');
+    Route::post('/emails/campaigns', [AdminEmailController::class, 'sendCampaign']);
+
+    Route::get('/settings', [AdminSettingController::class, 'index']);
+    Route::put('/settings', [AdminSettingController::class, 'update']);
+
+    Route::get('/coupons', [AdminCouponController::class, 'index']);
+    Route::post('/coupons', [AdminCouponController::class, 'store']);
+    Route::get('/coupons/{id}', [AdminCouponController::class, 'show'])->whereNumber('id');
+    Route::put('/coupons/{id}', [AdminCouponController::class, 'update'])->whereNumber('id');
+    Route::patch('/coupons/{id}/status', [AdminCouponController::class, 'updateStatus'])->whereNumber('id');
+    Route::delete('/coupons/{id}', [AdminCouponController::class, 'destroy'])->whereNumber('id');
+
+    Route::get('/notifications', [AdminNotificationController::class, 'index']);
+    Route::patch('/notifications/read-all', [AdminNotificationController::class, 'markAllRead']);
+    Route::patch('/notifications/{id}/read', [AdminNotificationController::class, 'markRead'])->whereNumber('id');
+    Route::delete('/notifications/{id}', [AdminNotificationController::class, 'destroy'])->whereNumber('id');
 });

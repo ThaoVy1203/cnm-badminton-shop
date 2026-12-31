@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
+use App\Models\UserNotification;
 use App\Support\PaginatesCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -122,6 +123,7 @@ class PaymentController extends Controller
             'status.in' => 'Trạng thái thanh toán không hợp lệ.',
         ]);
 
+        $previousStatus = $payment->status;
         $nextStatus = $validated['status'];
         $paidAt = $payment->paid_at;
 
@@ -137,6 +139,30 @@ class PaymentController extends Controller
             'status' => $nextStatus,
             'paid_at' => $paidAt,
         ]);
+
+        $order = $payment->order;
+        if ($order && $nextStatus !== $previousStatus) {
+            $amountText = number_format((int) $payment->amount, 0, ',', '.').'₫';
+            $methodLabel = $payment->method === 'stripe' ? 'Stripe' : 'COD';
+
+            if ($nextStatus === 'succeeded') {
+                UserNotification::notifyUser(
+                    $order->user_id,
+                    'payment',
+                    "Thanh toán thành công đơn hàng #{$order->code}",
+                    "Giao dịch trị giá {$amountText} qua {$methodLabel} đã được xác nhận hoàn tất.",
+                    $order->code,
+                );
+            } elseif ($nextStatus === 'refunded') {
+                UserNotification::notifyUser(
+                    $order->user_id,
+                    'payment',
+                    "Đã hoàn tiền đơn hàng #{$order->code}",
+                    "Khoản thanh toán {$amountText} cho đơn hàng #{$order->code} đã được xử lý hoàn tiền.",
+                    $order->code,
+                );
+            }
+        }
 
         return response()->json([
             'message' => 'Đã cập nhật trạng thái thanh toán.',

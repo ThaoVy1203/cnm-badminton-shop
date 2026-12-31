@@ -11,6 +11,7 @@ function CartPage({
   onSelection,
   subtotal,
   shipping,
+  freeShippingThreshold = 1000000,
   discount,
   total,
   totalQty,
@@ -256,7 +257,11 @@ function CartPage({
             </button>
 
             <p className="cart-summary__note">
-              {totalQty ? 'Miễn phí vận chuyển cho đơn hàng từ 1.000.000₫' : 'Chọn sản phẩm để thanh toán.'}
+              {!totalQty
+                ? 'Chọn sản phẩm để thanh toán.'
+                : freeShippingThreshold <= 0
+                  ? 'Miễn phí vận chuyển cho mọi đơn hàng.'
+                  : `Miễn phí vận chuyển cho đơn hàng từ ${formatPrice(freeShippingThreshold)}`}
             </p>
           </aside>
         </div>

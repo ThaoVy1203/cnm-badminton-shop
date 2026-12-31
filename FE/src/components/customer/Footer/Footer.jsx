@@ -1,7 +1,11 @@
 import logoFooter from '../../../assets/images/logo_footer.png'
 import './Footer.css'
 
-function Footer() {
+function Footer({ storeSettings = null }) {
+  const storeHotline = storeSettings?.hotline || '19000311'
+  const storeEmail = storeSettings?.email || 'goodmintonshop@gmail.com'
+  const storeAddress = storeSettings?.address || '48 Cao Thắng, P.Hải Châu, TP.Đà Nẵng'
+
   return (
     <footer id="footer" className="site-footer">
       <div className="container">
@@ -22,9 +26,9 @@ function Footer() {
 
           <div className="site-footer__col">
             <h3 className="site-footer__heading">Thông tin liên hệ</h3>
-            <p className="site-footer__text">Hotline: 19000311</p>
-            <p className="site-footer__text">Email: goodmintonshop@gmail.com</p>
-            <p className="site-footer__text">48 Cao Thắng, P.Hải Châu, TP.Đà Nẵng</p>
+            <p className="site-footer__text">Hotline: {storeHotline}</p>
+            <p className="site-footer__text">Email: {storeEmail}</p>
+            <p className="site-footer__text">{storeAddress}</p>
           </div>
 
           <div className="site-footer__col">
@@ -44,7 +48,7 @@ function Footer() {
             <h3 className="site-footer__heading">Kết nối với chúng tôi</h3>
             <div className="social-links">
               <a
-                href="mailto:goodmintonshop@gmail.com"
+                href={`mailto:${storeEmail}`}
                 aria-label="Gmail Goodminton"
                 className="social-links__item"
               >

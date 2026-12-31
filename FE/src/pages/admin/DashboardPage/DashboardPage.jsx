@@ -20,13 +20,15 @@ function formatCompactMoney(amount) {
 }
 
 function DashboardPage({ searchQuery = '', onViewAllOrders }) {
+  const [selectedYear, setSelectedYear] = useState('')
   const [dashboard, setDashboard] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
 
   useEffect(() => {
     let isMounted = true
-    getAdminDashboardApi()
+    const params = selectedYear ? { year: Number(selectedYear) } : {}
+    getAdminDashboardApi(params)
       .then((data) => {
         if (!isMounted) return
         setDashboard(data)
@@ -45,7 +47,7 @@ function DashboardPage({ searchQuery = '', onViewAllOrders }) {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [selectedYear])
 
   if (isLoading) {
     return (
@@ -163,7 +165,21 @@ function DashboardPage({ searchQuery = '', onViewAllOrders }) {
                 Đơn vị: VNĐ · Thanh toán Stripe &amp; COD (không tính đơn hủy)
               </p>
             </div>
-            <span className="year-pill">Năm {dashboard.year}</span>
+            <select
+              aria-label="Chọn năm thống kê doanh thu"
+              className="year-pill year-pill--select"
+              value={String(selectedYear || dashboard.year)}
+              onChange={(event) => setSelectedYear(event.target.value)}
+            >
+              {(dashboard.available_years?.length
+                ? dashboard.available_years
+                : [dashboard.year]
+              ).map((yr) => (
+                <option key={yr} value={String(yr)}>
+                  Năm {yr}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div

@@ -2,12 +2,15 @@
 
 namespace App\Services;
 
+use App\Models\AdminNotification;
 use App\Models\CartItem;
 use App\Models\Coupon;
+use App\Models\EmailTemplate;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
+use App\Models\UserNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,7 +20,7 @@ class OrderService
 
     public function place(User $user, array $data): Order
     {
-        return DB::transaction(function () use ($user, $data) {
+        $order = DB::transaction(function () use ($user, $data) {
             $cart = match (true) {
                 isset($data['buy_now']) => $this->carts->direct($data['buy_now']['product_variant_id'], $data['buy_now']['quantity'], true),
                 isset($data['items']) => $this->carts->explicitItems($data['items'], $data['coupon_code'] ?? null),
@@ -76,8 +79,33 @@ class OrderService
                 CartItem::where('cart_id', $cart['id'])->whereKey(array_column($cart['items'], 'id'))->delete();
             }
 
+            AdminNotification::notify(
+                'order_new',
+                "Đơn hàng mới #{$order->code}",
+                "{$order->recipient_name} vừa đặt đơn trị giá ".number_format((int) $order->total_amount, 0, ',', '.').'₫.',
+                'orders',
+                $order->code,
+            );
+
+            UserNotification::notifyUser(
+                $order->user_id,
+                'orders',
+                "Đặt hàng thành công #{$order->code}",
+                'Đơn hàng trị giá '.number_format((int) $order->total_amount, 0, ',', '.').'₫ đã được ghi nhận và đang chờ cửa hàng xác nhận.',
+                $order->code,
+            );
+
             return $order;
         }, 3);
+
+        EmailTemplate::dispatchIfEnabled(
+            'order_confirm',
+            $order->recipient_email,
+            "[Goodminton] Xác nhận đơn hàng #{$order->code}",
+            "Xin chào {$order->recipient_name},\n\nCảm ơn bạn đã đặt hàng tại Goodminton.\nMã đơn hàng: #{$order->code}\nTổng thanh toán: ".number_format((int) $order->total_amount, 0, ',', '.')."₫\nĐịa chỉ giao hàng: {$order->shipping_address}\n\nChúng tôi sẽ sớm liên hệ xác nhận và chuẩn bị đơn hàng cho bạn.",
+        );
+
+        return $order;
     }
 
     /** Call within the transaction holding the order lock. */
@@ -112,6 +140,14 @@ class OrderService
             $order->payments()->where('status', 'pending')->update(['status' => 'cancelled']);
             $order->timelines()->where('is_done', false)->delete();
             $order->timelines()->create(['step_key' => 'cancelled', 'is_done' => true, 'occurred_at' => $order->cancelled_at]);
+
+            AdminNotification::notify(
+                'order_cancelled',
+                "Khách hủy đơn #{$order->code}",
+                "{$order->recipient_name} đã hủy đơn với lý do: {$reason}",
+                'orders',
+                $order->code,
+            );
         }, 3);
     }
 }

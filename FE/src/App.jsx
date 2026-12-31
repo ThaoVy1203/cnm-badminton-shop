@@ -1184,7 +1184,7 @@ function App() {
             onNavigateSubPath={(subPath) => handleNavigateAdmin('products', subPath)}
             registerOpenModal={registerOpenProductModal}
             registerBackFromSubView={registerCloseProductSubView}
-            onViewStorefrontProduct={() => handleNavigate('products')}
+            onViewStorefrontProduct={handleViewDetail}
           />
         )}
 

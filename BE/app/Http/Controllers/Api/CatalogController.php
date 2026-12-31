@@ -392,14 +392,11 @@ class CatalogController extends Controller
     {
         $groups = [];
 
-        $colors = $variants
-            ->map(fn (ProductVariant $v): ?string => $v->color?->name)
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        if ($variants->contains(fn (ProductVariant $v): bool => $v->color !== null)) {
+            $colors = $variants
+                ->map(fn (ProductVariant $v): string => $v->color?->name ?? 'Mặc định')
+                ->unique()->values()->all();
 
-        if ($colors !== []) {
             $groups[] = [
                 'id' => 'color',
                 'label' => 'Màu sắc',
@@ -410,8 +407,7 @@ class CatalogController extends Controller
         $firstSize = $variants->first(fn (ProductVariant $v): bool => $v->size !== null)?->size;
         if ($firstSize) {
             $sizes = $variants
-                ->map(fn (ProductVariant $v): ?string => $v->size?->value)
-                ->filter()
+                ->map(fn (ProductVariant $v): string => $v->size?->value ?? 'Tiêu chuẩn')
                 ->unique()
                 ->values()
                 ->all();

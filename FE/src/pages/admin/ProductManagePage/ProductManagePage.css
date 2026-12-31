@@ -216,9 +216,117 @@
   --label-2: 'Danh mục';
   --label-3: 'Màu sắc & Kích cỡ';
   --label-4: 'Giá bán';
-  --label-5: 'Tồn kho';
+  --label-5: 'Kho đang bán';
   --label-6: 'Trạng thái';
   --label-7: 'Thao tác';
+}
+
+.prod-variant-table {
+  --label-2: 'Màu sắc';
+  --label-3: 'Kích cỡ';
+  --label-4: 'Tồn kho';
+  --label-5: 'Trạng thái';
+  --label-6: 'Thao tác';
+}
+
+.prod-variant-table th[scope="row"] {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-family: var(--font-mono);
+}
+
+.prod-inventory-bar,
+.prod-stock-input,
+.prod-picker__bar,
+.prod-photo__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.prod-inventory-bar,
+.prod-photo__actions {
+  justify-content: space-between;
+}
+
+.prod-stock-input {
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.prod-stock-input input {
+  width: 145px;
+}
+
+.prod-stock-input .prod-subpage-btn {
+  height: 38px;
+  padding: 0 12px;
+}
+
+.prod-picker {
+  display: grid;
+  gap: 12px;
+  color: var(--color-on-surface-variant);
+  font-size: 13px;
+}
+
+.prod-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+  gap: 14px;
+}
+
+.prod-photo {
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.prod-photo img {
+  width: 100%;
+  height: 154px;
+  padding: 8px;
+  object-fit: contain;
+  background: var(--color-surface-secondary);
+}
+
+.prod-photo__actions {
+  flex: 1;
+  border-top: 1px solid var(--color-outline-variant);
+  padding: 5px 12px;
+  font-size: 12px;
+  color: var(--color-primary-dark);
+}
+
+.prod-photo__actions button {
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 0;
+  cursor: pointer;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+.prod-photo__actions button:hover {
+  text-decoration: underline;
+}
+
+.prod-photo__actions .prod-remove,
+.prod-error {
+  color: var(--color-error);
+}
+
+.prod-subpage button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.prod-variant-form .prod-field :is(input, select) {
+  min-width: 0;
 }
 
 .prod-table thead tr {

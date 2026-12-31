@@ -55,6 +55,23 @@ export async function deleteAdminProductApi(id) {
   return data
 }
 
+export async function uploadProductImages(productId, files) {
+  const body = new FormData()
+  files.forEach((file) => body.append('images[]', file))
+  const { data } = await api.post(`/admin/products/${productId}/images`, body)
+  return data
+}
+
+export async function setPrimaryProductImage(productId, imageId) {
+  const { data } = await api.patch(`/admin/products/${productId}/images/${imageId}/primary`)
+  return data
+}
+
+export async function deleteProductImage(productId, imageId) {
+  const { data } = await api.delete(`/admin/products/${productId}/images/${imageId}`)
+  return data
+}
+
 export async function createAdminVariantApi(productId, payload) {
   const { data } = await api.post(`/admin/products/${encodeURIComponent(productId)}/variants`, payload)
   return data

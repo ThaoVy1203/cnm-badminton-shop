@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\Admin\NotificationController as AdminNotificationCo
 use App\Http\Controllers\Api\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Api\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Api\Admin\ProductController as AdminProductController;
+use App\Http\Controllers\Api\Admin\ProductImageController as AdminProductImageController;
 use App\Http\Controllers\Api\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Api\Admin\SettingController as AdminSettingController;
 use App\Http\Controllers\Api\Admin\UserController as AdminUserController;
@@ -93,6 +94,9 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'admin'])->group(function ()
     Route::get('/products/{id}', [AdminProductController::class, 'show'])->whereNumber('id');
     Route::put('/products/{id}', [AdminProductController::class, 'update'])->whereNumber('id');
     Route::delete('/products/{id}', [AdminProductController::class, 'destroy'])->whereNumber('id');
+    Route::post('/products/{id}/images', [AdminProductImageController::class, 'store'])->whereNumber('id');
+    Route::patch('/products/{id}/images/{imageId}/primary', [AdminProductImageController::class, 'setPrimary'])->whereNumber(['id', 'imageId']);
+    Route::delete('/products/{id}/images/{imageId}', [AdminProductImageController::class, 'destroy'])->whereNumber(['id', 'imageId']);
     Route::post('/products/{id}/variants', [AdminProductController::class, 'storeVariant'])->whereNumber('id');
     Route::put('/variants/{variantId}', [AdminProductController::class, 'updateVariant'])->whereNumber('variantId');
     Route::delete('/variants/{variantId}', [AdminProductController::class, 'destroyVariant'])->whereNumber('variantId');

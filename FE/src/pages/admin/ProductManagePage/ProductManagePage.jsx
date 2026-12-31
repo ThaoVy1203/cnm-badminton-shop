@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   createAdminProductApi,
-  createAdminVariantApi,
   deleteAdminProductApi,
-  deleteAdminVariantApi,
   getAdminBrandsApi,
   getAdminCategoriesApi,
   getAdminColorsApi,
@@ -11,10 +9,11 @@ import {
   getAdminProductsApi,
   getAdminSizesApi,
   updateAdminProductApi,
-  updateAdminVariantApi,
 } from '../../../api/adminApi'
 import { resolveAssetUrl } from '../../../api/axios'
 import { formatPrice } from '../../../data/products'
+import ProductGallery, { ProductImagePicker } from './ProductGallery'
+import ProductInventory from './ProductInventory'
 import './ProductManagePage.css'
 
 function mapAdminProduct(item) {
@@ -36,8 +35,9 @@ function mapAdminProduct(item) {
     price: Number(item.sale_price ?? item.price ?? 0),
     basePrice: Number(item.price ?? 0),
     stock: Number(item.total_stock ?? 0),
+    availableStock: Number(item.available_stock ?? item.total_stock ?? 0),
+    images: item.images || [],
     image: resolveAssetUrl(item.primary_image) || '/images/Products/racket.jpeg',
-    imageName: item.primary_image_name || 'product.jpeg',
     alt: item.name,
     description: item.description || '',
     active: Boolean(item.is_active),
@@ -87,8 +87,7 @@ function buildEditForm(product) {
     name: product.name,
     description: product.description || '',
     image: product.image,
-    imageName: product.imageName || 'racket.jpeg',
-    imageFile: null,
+    imageFiles: [],
     price: String(product.basePrice || product.price),
     discountPercent: product.discountPercent || '',
     stock: String(firstVariant?.stock_quantity ?? product.stock),
@@ -110,8 +109,7 @@ function buildCreateForm() {
     name: '',
     description: '',
     image: '/images/Products/racket.jpeg',
-    imageName: 'racket.jpeg',
-    imageFile: null,
+    imageFiles: [],
     price: '',
     discountPercent: '',
     stock: '0',
@@ -245,7 +243,6 @@ function ProductManagePage({
   const [stockFilter, setStockFilter] = useState('all')
   const [currentPage, setCurrentPage] = useState(1)
   const [formState, setFormState] = useState(null)
-  const [newVariant, setNewVariant] = useState({ sku: '', colorId: '', sizeId: '', stock: '10' })
   const [toastMessage, setToastMessage] = useState('')
   const toastTimerRef = useRef(null)
 
@@ -261,17 +258,11 @@ function ProductManagePage({
     }
   }, [])
 
-  const previewUrl = formState?.imageFile ? formState.image : null
-  useEffect(() => {
-    if (previewUrl) return () => URL.revokeObjectURL(previewUrl)
-  }, [previewUrl])
-
   if (previousPath !== adminSubPath) {
     setPreviousPath(adminSubPath)
     setDeleteTarget(null)
     setFormState(null)
     setLoadError('')
-    setNewVariant({ sku: '', colorId: '', sizeId: '', stock: '10' })
     if (!productId || productId !== detail?.id) setDetail(null)
     if (!adminSubPath) setIsLoading(true)
   }
@@ -407,23 +398,6 @@ function ProductManagePage({
     return () => registerOpenModal?.(null)
   })
 
-  const handleImageUpload = (event) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    event.target.value = ''
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
-      showToast('Vui lòng chọn ảnh JPG, PNG hoặc WEBP tối đa 4 MB.')
-      return
-    }
-    const previewUrl = URL.createObjectURL(file)
-    setFormState((prev) => ({
-      ...(prev ?? resolvedFormState),
-      image: previewUrl,
-      imageName: file.name,
-      imageFile: file,
-    }))
-  }
-
   const handleSaveForm = async (event) => {
     event.preventDefault()
     if (!resolvedFormState || !subView || isSaving) return
@@ -455,6 +429,7 @@ function ProductManagePage({
       if (sku && sku !== primary?.sku) formData.append('sku', sku)
       if (resolvedFormState.stock !== String(primary?.stock_quantity)) {
         formData.append('stock_quantity', resolvedFormState.stock)
+        if (primary) formData.append('expected_stock_quantity', primary.stock_quantity)
       }
       if (resolvedFormState.colorId !== String(primary?.color?.id ?? '')) {
         formData.append('color_id', resolvedFormState.colorId)
@@ -463,11 +438,8 @@ function ProductManagePage({
         formData.append('size_id', resolvedFormState.sizeId)
       }
 
-      if (resolvedFormState.imageFile) {
-        formData.append('image', resolvedFormState.imageFile)
-      } else if (subView.mode === 'create' && resolvedFormState.image) {
-        formData.append('image_url', resolvedFormState.image)
-      }
+      if (primary) formData.append('primary_variant_id', primary.id)
+      resolvedFormState.imageFiles.forEach((file) => formData.append('images[]', file))
 
       const response =
         subView.mode === 'edit' && activeProduct
@@ -501,49 +473,26 @@ function ProductManagePage({
     }
   }
 
-  const handleAddVariant = async (event) => {
-    event.preventDefault()
-    if (!activeProduct) return
+  const saveDetail = async (request) => {
+    if (isSaving) return false
+    setIsSaving(true)
     try {
-      const res = await createAdminVariantApi(activeProduct.id, {
-        sku: newVariant.sku.trim() || undefined,
-        color_id: newVariant.colorId ? Number(newVariant.colorId) : null,
-        size_id: newVariant.sizeId ? Number(newVariant.sizeId) : null,
-        stock_quantity: Math.max(0, Number.parseInt(newVariant.stock, 10) || 0),
-      })
-      setNewVariant({ sku: '', colorId: '', sizeId: '', stock: '10' })
-      refresh()
-      showToast(res.message || 'Đã thêm biến thể mới.')
+      const result = await request()
+      showToast(result.message)
+      try {
+        const data = await getAdminProductDetailApi(productId)
+        setDetail((current) => current?.id === productId ? mapAdminProduct(data) : current)
+      } catch {
+        refresh()
+      }
+      return true
     } catch (error) {
-      const validationErrors = error.response?.data?.errors
-      const firstError = validationErrors ? Object.values(validationErrors).flat()[0] : null
-      showToast(firstError || error.response?.data?.message || 'Không thể thêm biến thể.')
-    }
-  }
-
-  const handleAdjustVariantStock = async (variant, nextStock) => {
-    try {
-      await updateAdminVariantApi(variant.id, {
-        color_id: variant.color?.id ?? null,
-        size_id: variant.size?.id ?? null,
-        sku: variant.sku ?? null,
-        stock_quantity: Math.max(0, nextStock),
-      })
-      refresh()
-      showToast(`Đã cập nhật tồn kho SKU ${variant.sku || variant.id}.`)
-    } catch (error) {
-      showToast(error.response?.data?.message || 'Không thể cập nhật tồn kho biến thể.')
-    }
-  }
-
-  const handleDeleteVariant = async (variantId) => {
-    if (!window.confirm('Xóa biến thể này khỏi sản phẩm và các giỏ hàng?')) return
-    try {
-      const res = await deleteAdminVariantApi(variantId)
-      refresh()
-      showToast(res.message || 'Đã xóa biến thể.')
-    } catch (error) {
-      showToast(error.response?.data?.message || 'Không thể xóa biến thể.')
+      const data = error.response?.data
+      const validationError = Object.values(data?.errors || {}).flat()[0]
+      showToast(validationError || data?.message || 'Không thể lưu thay đổi. Vui lòng thử lại.')
+      return false
+    } finally {
+      setIsSaving(false)
     }
   }
 
@@ -569,7 +518,7 @@ function ProductManagePage({
   if (productId && !activeProduct) return <p role="status">Đang tải sản phẩm...</p>
 
   if (subView?.mode === 'detail' && activeProduct) {
-    const status = getStockStatus(activeProduct.stock)
+    const status = getStockStatus(activeProduct.availableStock)
     return (
       <div className="prod-subpage">
         <section className="prod-card" aria-label="Thông tin cơ bản">
@@ -637,35 +586,7 @@ function ProductManagePage({
           </div>
         </section>
 
-        <section className="prod-card" aria-label="Hình ảnh sản phẩm">
-          <div className="prod-card__header">
-            <span className="prod-card__icon" aria-hidden="true">
-              <span className="material-symbols-outlined">image</span>
-            </span>
-            <div>
-              <h2 className="prod-card__title">Hình ảnh sản phẩm</h2>
-              <p className="prod-card__subtitle">
-                Ảnh đại diện hiển thị trên bảng quản lý và trang cửa hàng
-              </p>
-            </div>
-          </div>
-
-          <div className="prod-image-dashed">
-            <img
-              src={activeProduct.image}
-              alt={activeProduct.alt}
-              className="prod-image-dashed__thumb"
-            />
-            <div>
-              <p className="prod-image-dashed__name">
-                {activeProduct.imageName || 'product.jpeg'}
-              </p>
-              <p className="prod-image-dashed__desc">
-                Ảnh sản phẩm chính thức đang hiển thị tại trang Cửa hàng và Chi tiết sản phẩm.
-              </p>
-            </div>
-          </div>
-        </section>
+        <ProductGallery key={`gallery-${activeProduct.id}`} product={activeProduct} busy={isSaving} onSave={saveDetail} />
 
         <section className="prod-card" aria-label="Giá bán, tồn kho và thông số">
           <div className="prod-card__header">
@@ -735,154 +656,14 @@ function ProductManagePage({
           </section>
         )}
 
-        <section className="prod-card" aria-label="Danh sách biến thể sản phẩm">
-          <div className="prod-card__header">
-            <span className="prod-card__icon" aria-hidden="true">
-              <span className="material-symbols-outlined">style</span>
-            </span>
-            <div>
-              <h2 className="prod-card__title">
-                Danh sách biến thể ({activeProduct.variants.length})
-              </h2>
-              <p className="prod-card__subtitle">
-                Quản lý SKU, màu sắc, kích cỡ và tồn kho riêng cho từng phân loại
-              </p>
-            </div>
-          </div>
-
-          <div className="prod-table-wrap">
-            <table className="prod-table">
-              <thead>
-                <tr>
-                  <th scope="col">SKU</th>
-                  <th scope="col">Màu sắc</th>
-                  <th scope="col">Kích cỡ / Phân loại</th>
-                  <th scope="col" className="prod-table__th--center">
-                    Tồn kho
-                  </th>
-                  <th scope="col" className="prod-table__th--center">
-                    Trạng thái
-                  </th>
-                  <th scope="col" className="prod-table__th--right">
-                    Thao tác
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {activeProduct.variants.length > 0 ? (
-                  activeProduct.variants.map((variant) => (
-                    <tr key={variant.id}>
-                      <td className="is-mono">{variant.sku || '—'}</td>
-                      <td>
-                        {variant.color ? (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                            <span
-                              className="prod-variants__dot"
-                              style={{ backgroundColor: variant.color.hex_code || '#ccc' }}
-                            />
-                            <span>{variant.color.name}</span>
-                          </span>
-                        ) : (
-                          'Mặc định'
-                        )}
-                      </td>
-                      <td>{variant.size ? `${variant.size.value} (${variant.size.group})` : 'Tiêu chuẩn'}</td>
-                      <td className="prod-table__stock-cell tabular-nums">
-                        {variant.stock_quantity}
-                      </td>
-                      <td className="prod-table__status-cell">
-                        <span
-                          className={`prod-stock__badge prod-stock__badge--${
-                            variant.stock_quantity > 0 ? 'success' : 'danger'
-                          }`}
-                        >
-                          {variant.is_active ? 'Đang bán' : 'Tạm ẩn'}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="prod-actions">
-                          <button
-                            type="button"
-                            className="prod-action-btn"
-                            title="Tăng tồn kho +5"
-                            onClick={() =>
-                              handleAdjustVariantStock(variant, variant.stock_quantity + 5)
-                            }
-                          >
-                            +5
-                          </button>
-                          <button
-                            type="button"
-                            className="prod-action-btn prod-action-btn--danger"
-                            title="Xóa biến thể"
-                            onClick={() => handleDeleteVariant(variant.id)}
-                          >
-                            <span className="material-symbols-outlined" aria-hidden="true">
-                              delete
-                            </span>
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={6} className="prod-table__empty">
-                      Chưa có biến thể nào.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <form onSubmit={handleAddVariant} className="prod-form-grid-4" style={{ marginTop: '16px' }}>
-            <input
-              type="text"
-              placeholder="SKU mới (VD: YN-AX88-4U)"
-              value={newVariant.sku}
-              onChange={(e) => setNewVariant((prev) => ({ ...prev, sku: e.target.value }))}
-              className="prod-field__input is-mono"
-            />
-            <select
-              value={newVariant.colorId}
-              onChange={(e) => setNewVariant((prev) => ({ ...prev, colorId: e.target.value }))}
-              className="prod-field__select"
-            >
-              <option value="">-- Màu sắc --</option>
-              {colorOptions.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={newVariant.sizeId}
-              onChange={(e) => setNewVariant((prev) => ({ ...prev, sizeId: e.target.value }))}
-              className="prod-field__select"
-            >
-              <option value="">-- Kích cỡ / Trọng lượng --</option>
-              {sizeOptions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.value} ({s.group})
-                </option>
-              ))}
-            </select>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <input
-                type="number"
-                min={0}
-                value={newVariant.stock}
-                onChange={(e) => setNewVariant((prev) => ({ ...prev, stock: e.target.value }))}
-                className="prod-field__input is-mono"
-                style={{ width: '90px' }}
-              />
-              <button type="submit" className="prod-subpage-btn is-primary">
-                Thêm biến thể
-              </button>
-            </div>
-          </form>
-        </section>
+        <ProductInventory
+          key={`inventory-${activeProduct.id}`}
+          product={activeProduct}
+          colors={colorOptions}
+          sizes={sizeOptions}
+          busy={isSaving}
+          onSave={saveDetail}
+        />
 
         <div className="prod-subpage-actions">
           <button
@@ -1063,34 +844,18 @@ function ProductManagePage({
             <div>
               <h2 className="prod-card__title">Hình ảnh sản phẩm</h2>
               <p className="prod-card__subtitle">
-                Tải lên ảnh thật (lưu vào Laravel Storage) hoặc dùng ảnh mặc định
+                Ảnh đầu tiên được chọn làm ảnh đại diện. Bạn có thể đổi thứ tự trước khi lưu.
               </p>
             </div>
           </div>
-
-          <div className="prod-image-dashed is-upload">
-            {resolvedFormState.image && (
-              <img
-                src={resolvedFormState.image}
-                alt="Preview"
-                className="prod-image-dashed__thumb"
-                style={{ marginBottom: '8px' }}
-              />
-            )}
-            <p className="prod-upload-label">
-              {resolvedFormState.imageName ? `Đã chọn: ${resolvedFormState.imageName} · ` : ''}
-              <label className="prod-upload-link">
-                chọn file ảnh
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={handleImageUpload}
-                  hidden
-                />
-              </label>
-            </p>
-            <p className="prod-upload-hint">PNG, JPG, WEBP (tối đa 4MB mỗi ảnh)</p>
-          </div>
+          {resolvedFormState.imageFiles.length === 0 && (
+            <div className="prod-image-dashed">
+              <img src={resolvedFormState.image} alt="" className="prod-image-dashed__thumb" />
+              <span>{activeProduct?.images.length ? 'Ảnh đại diện hiện tại' : 'Ảnh mặc định'}</span>
+            </div>
+          )}
+          <ProductImagePicker files={resolvedFormState.imageFiles} replacePrimary disabled={isSaving}
+            onChange={(imageFiles) => setFormState({ ...resolvedFormState, imageFiles })} />
         </section>
 
         <section className="prod-card" aria-label="Giá bán, tồn kho và thông số">
@@ -1416,7 +1181,7 @@ function ProductManagePage({
                   Giá bán
                 </th>
                 <th scope="col" className="prod-table__th--center">
-                  Tồn kho
+                  Kho đang bán
                 </th>
                 <th scope="col" className="prod-table__th--center">
                   Trạng thái
@@ -1435,7 +1200,7 @@ function ProductManagePage({
                 </tr>
               ) : products.length > 0 ? (
                 products.map((product) => {
-                  const status = getStockStatus(product.stock)
+                  const status = getStockStatus(product.availableStock)
                   return (
                     <tr key={product.id}>
                       <th scope="row" className="prod-table__product-cell">
@@ -1475,10 +1240,10 @@ function ProductManagePage({
                       <td className="prod-table__stock-cell">
                         <span
                           className={`prod-stock__count tabular-nums ${
-                            product.stock <= 0 ? 'prod-stock__count--zero' : ''
+                            product.availableStock <= 0 ? 'prod-stock__count--zero' : ''
                           }`}
                         >
-                          {product.stock}
+                          {product.availableStock}
                         </span>
                       </td>
                       <td className="prod-table__status-cell">

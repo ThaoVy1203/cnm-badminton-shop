@@ -36,7 +36,7 @@ WORKDIR /var/www/html
 COPY composer.json composer.lock ./
 RUN composer install --no-interaction --prefer-dist --no-scripts --optimize-autoloader
 
-RUN echo 'upload_max_filesize=4M' > /usr/local/etc/php/conf.d/uploads.ini
+RUN printf '%s\n' 'upload_max_filesize=4M' 'post_max_size=48M' > /usr/local/etc/php/conf.d/uploads.ini
 
 EXPOSE 8000
 

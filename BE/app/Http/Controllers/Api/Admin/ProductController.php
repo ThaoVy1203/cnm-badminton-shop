@@ -4,24 +4,23 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
-use App\Models\OrderItem;
 use App\Models\Product;
-use App\Models\ProductImage;
 use App\Models\ProductVariant;
+use App\Services\ProductImageService;
 use App\Support\PaginatesCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Throwable;
 
 class ProductController extends Controller
 {
     use PaginatesCollection;
+
+    public function __construct(private readonly ProductImageService $images) {}
 
     private const PRODUCT_FIELDS = [
         'name', 'subcategory_id', 'brand_id', 'price', 'discount_percent', 'is_active',
@@ -143,7 +142,7 @@ class ProductController extends Controller
             }
 
             $this->createVariantsForProduct($product, $variantsInput);
-            $this->attachUploadedOrProvidedImages($request, $product, $validated['image_url'] ?? null);
+            $this->images->attach($request, $product, $validated['image_url'] ?? null);
 
             return $product;
         });
@@ -170,7 +169,8 @@ class ProductController extends Controller
 
         $validated = $this->validateProductPayload($request, $product);
 
-        DB::transaction(function () use ($request, $product, $validated): void {
+        $product = DB::transaction(function () use ($request, $id, $validated): Product {
+            $product = Product::lockForUpdate()->findOrFail($id);
             $attributes = Arr::only($validated, self::PRODUCT_FIELDS);
             if (filled($validated['slug'] ?? null)) {
                 $attributes['slug'] = $this->generateUniqueSlug($validated['slug'], $product->id);
@@ -183,7 +183,9 @@ class ProductController extends Controller
                 $this->updatePrimaryVariant($product, $validated);
             }
 
-            $this->attachUploadedOrProvidedImages($request, $product, $validated['image_url'] ?? null);
+            $this->images->attach($request, $product, $validated['image_url'] ?? null);
+
+            return $product;
         });
 
         $product->load($this->productRelations());
@@ -201,7 +203,13 @@ class ProductController extends Controller
             return;
         }
 
-        $primary = $product->variants->first();
+        $primary = $product->variants()->oldest('id')->lockForUpdate()->first();
+        if (isset($validated['primary_variant_id']) && (int) $validated['primary_variant_id'] !== $primary?->id) {
+            abort(409, 'Biến thể chính đã thay đổi. Vui lòng tải lại sản phẩm.');
+        }
+        if ($primary) {
+            $this->checkExpectedStock($primary, $validated);
+        }
         if (! $primary) {
             $this->createVariantsForProduct($product, [$changes]);
 
@@ -241,7 +249,7 @@ class ProductController extends Controller
         });
 
         foreach ($imageUrls as $url) {
-            $this->deleteLocalStorageFile($url);
+            $this->images->deleteUnusedFile($url);
         }
 
         return response()->json([
@@ -249,140 +257,86 @@ class ProductController extends Controller
         ]);
     }
 
-    /**
-     * Add a new variant to an existing product.
-     */
     public function storeVariant(Request $request, int $id): JsonResponse
     {
-        $product = Product::query()->find($id);
-        if (! $product) {
-            return response()->json([
-                'message' => 'Không tìm thấy sản phẩm.',
-            ], 404);
-        }
+        $variant = DB::transaction(function () use ($request, $id): ProductVariant {
+            $product = Product::lockForUpdate()->findOrFail($id);
+            $attributes = $this->variantAttributes($request, $product);
+            $attributes['sku'] ??= 'GM-'.$product->id.'-'.Str::upper(Str::random(8));
+            $attributes['is_active'] ??= true;
 
-        $this->normalizeSku($request);
-        $validated = $request->validate([
-            'color_id' => ['nullable', 'integer', 'exists:colors,id'],
-            'size_id' => ['nullable', 'integer', 'exists:sizes,id'],
-            'sku' => ['nullable', 'string', 'max:50', Rule::unique('product_variants', 'sku')],
-            'stock_quantity' => ['required', 'integer', 'min:0'],
-            'is_active' => ['sometimes', 'boolean'],
-        ], [
-            'sku.unique' => 'Mã SKU biến thể này đã tồn tại.',
-            'stock_quantity.required' => 'Vui lòng nhập số lượng tồn kho.',
-            'stock_quantity.min' => 'Số lượng tồn kho không được âm.',
-        ]);
-
-        $colorId = $validated['color_id'] ?? null;
-        $sizeId = $validated['size_id'] ?? null;
-
-        $duplicateCombo = ProductVariant::query()
-            ->where('product_id', $product->id)
-            ->when($colorId === null, fn ($q) => $q->whereNull('color_id'), fn ($q) => $q->where('color_id', $colorId))
-            ->when($sizeId === null, fn ($q) => $q->whereNull('size_id'), fn ($q) => $q->where('size_id', $sizeId))
-            ->exists();
-
-        if ($duplicateCombo) {
-            return response()->json([
-                'message' => 'Biến thể màu sắc và kích cỡ này đã tồn tại cho sản phẩm.',
-            ], 422);
-        }
-
-        $variant = $product->variants()->create([
-            'color_id' => $colorId,
-            'size_id' => $sizeId,
-            'sku' => filled($validated['sku'] ?? null) ? Str::upper(trim((string) $validated['sku'])) : null,
-            'stock_quantity' => (int) $validated['stock_quantity'],
-            'is_active' => (bool) ($validated['is_active'] ?? true),
-        ]);
-
-        $variant->load(['color', 'size']);
+            return $product->variants()->create($attributes);
+        });
 
         return response()->json([
             'message' => 'Đã thêm biến thể sản phẩm.',
-            'data' => $this->formatVariant($variant),
+            'data' => $this->formatVariant($variant->load(['color', 'size'])),
         ], 201);
     }
 
-    /**
-     * Update an existing product variant's SKU, stock, or active state.
-     */
     public function updateVariant(Request $request, int $variantId): JsonResponse
     {
-        $variant = ProductVariant::query()->find($variantId);
-        if (! $variant) {
-            return response()->json([
-                'message' => 'Không tìm thấy biến thể sản phẩm.',
-            ], 404);
-        }
+        $variant = DB::transaction(function () use ($request, $variantId): ProductVariant {
+            $product = Product::whereHas('variants', fn ($q) => $q->whereKey($variantId))
+                ->lockForUpdate()->firstOrFail();
+            $variant = $product->variants()->lockForUpdate()->findOrFail($variantId);
+            $variant->update($this->variantAttributes($request, $product, $variant));
 
+            return $variant;
+        });
+
+        return response()->json([
+            'message' => 'Đã cập nhật biến thể sản phẩm.',
+            'data' => $this->formatVariant($variant->load(['color', 'size'])),
+        ]);
+    }
+
+    private function checkExpectedStock(ProductVariant $variant, array $validated): void
+    {
+        if (isset($validated['expected_stock_quantity']) && (int) $validated['expected_stock_quantity'] !== $variant->stock_quantity) {
+            abort(409, 'Tồn kho đã thay đổi. Vui lòng tải lại sản phẩm trước khi lưu.');
+        }
+    }
+
+    private function variantAttributes(Request $request, Product $product, ?ProductVariant $variant = null): array
+    {
         $this->normalizeSku($request);
         $validated = $request->validate([
             'color_id' => ['nullable', 'integer', 'exists:colors,id'],
             'size_id' => ['nullable', 'integer', 'exists:sizes,id'],
-            'sku' => ['nullable', 'string', 'max:50', Rule::unique('product_variants', 'sku')->ignore($variant->id)],
-            'stock_quantity' => ['required', 'integer', 'min:0'],
+            'sku' => ['nullable', 'string', 'max:50', Rule::unique('product_variants', 'sku')->ignore($variant?->id)],
+            'stock_quantity' => [$variant ? 'sometimes' : 'required', 'integer', 'between:0,2147483647'],
+            'expected_stock_quantity' => ['sometimes', 'integer', 'min:0'],
             'is_active' => ['sometimes', 'boolean'],
         ], [
             'sku.unique' => 'Mã SKU biến thể này đã tồn tại.',
             'stock_quantity.required' => 'Vui lòng nhập số lượng tồn kho.',
-            'stock_quantity.min' => 'Số lượng tồn kho không được âm.',
+            'stock_quantity.between' => 'Số lượng tồn kho phải từ 0 đến 2147483647.',
         ]);
 
-        $colorId = array_key_exists('color_id', $validated) ? $validated['color_id'] : $variant->color_id;
-        $sizeId = array_key_exists('size_id', $validated) ? $validated['size_id'] : $variant->size_id;
+        if ($variant) {
+            $this->checkExpectedStock($variant, $validated);
+        }
 
-        $duplicateCombo = ProductVariant::query()
-            ->where('product_id', $variant->product_id)
-            ->where('id', '!=', $variant->id)
-            ->when($colorId === null, fn ($q) => $q->whereNull('color_id'), fn ($q) => $q->where('color_id', $colorId))
-            ->when($sizeId === null, fn ($q) => $q->whereNull('size_id'), fn ($q) => $q->where('size_id', $sizeId))
+        $combination = $validated + ['color_id' => $variant?->color_id, 'size_id' => $variant?->size_id];
+        $duplicate = $product->variants()
+            ->when($variant, fn ($q) => $q->whereKeyNot($variant->id))
+            ->where('color_id', $combination['color_id'])
+            ->where('size_id', $combination['size_id'])
             ->exists();
 
-        if ($duplicateCombo) {
-            return response()->json([
-                'message' => 'Biến thể màu sắc và kích cỡ này đã tồn tại cho sản phẩm.',
-            ], 422);
+        if ($duplicate) {
+            throw ValidationException::withMessages(['color_id' => 'Biến thể màu sắc và kích cỡ này đã tồn tại.']);
         }
 
-        $variant->update([
-            'color_id' => $colorId,
-            'size_id' => $sizeId,
-            'sku' => array_key_exists('sku', $validated)
-                ? (filled($validated['sku']) ? Str::upper(trim((string) $validated['sku'])) : null)
-                : $variant->sku,
-            'stock_quantity' => (int) $validated['stock_quantity'],
-            'is_active' => array_key_exists('is_active', $validated)
-                ? (bool) $validated['is_active']
-                : $variant->is_active,
-        ]);
-
-        $variant->load(['color', 'size']);
-
-        return response()->json([
-            'message' => 'Đã cập nhật biến thể sản phẩm.',
-            'data' => $this->formatVariant($variant),
-        ]);
+        return Arr::except($validated, ['expected_stock_quantity']);
     }
 
-    /**
-     * Delete a product variant.
-     */
     public function destroyVariant(int $variantId): JsonResponse
     {
-        $variant = ProductVariant::query()->find($variantId);
-        if (! $variant) {
-            return response()->json([
-                'message' => 'Không tìm thấy biến thể sản phẩm.',
-            ], 404);
-        }
+        ProductVariant::findOrFail($variantId)->delete();
 
-        $variant->delete();
-
-        return response()->json([
-            'message' => 'Đã xóa biến thể sản phẩm.',
-        ]);
+        return response()->json(['message' => 'Đã xóa biến thể sản phẩm.']);
     }
 
     /**
@@ -438,9 +392,9 @@ class ProductController extends Controller
             'variants.*.stock_quantity' => ['required', 'integer', 'between:0,2147483647'],
             'variants.*.is_active' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
-            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
-            'images' => ['nullable', 'array'],
-            'images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'image' => ['nullable', 'prohibits:images', ...ProductImageService::FILE_RULES],
+            'images' => ['nullable', 'array', 'max:10'],
+            'images.*' => ['required', ...ProductImageService::FILE_RULES],
             'image_url' => ['nullable', 'string', 'max:255'],
             'sku' => [
                 'nullable',
@@ -449,6 +403,8 @@ class ProductController extends Controller
                 Rule::unique('product_variants', 'sku')->ignore($existingProduct?->variants->first()?->id),
             ],
             'stock_quantity' => ['sometimes', 'integer', 'between:0,2147483647'],
+            'expected_stock_quantity' => ['sometimes', 'integer', 'min:0'],
+            'primary_variant_id' => ['sometimes', 'integer', 'min:1'],
             'color_id' => ['nullable', 'integer', 'exists:colors,id'],
             'size_id' => ['nullable', 'integer', 'exists:sizes,id'],
         ];
@@ -470,6 +426,9 @@ class ProductController extends Controller
             'sku.unique' => 'Mã SKU này đã tồn tại trong hệ thống.',
             'image.image' => 'Tệp tải lên phải là hình ảnh.',
             'image.max' => 'Kích thước ảnh tối đa 4MB.',
+            'images.max' => 'Chọn tối đa 10 ảnh mỗi lần.',
+            'images.*.max' => 'Mỗi ảnh không được vượt quá 4 MB.',
+            'images.*.image' => 'Chỉ chấp nhận ảnh JPG, PNG hoặc WEBP.',
         ]);
 
         $combinations = [];
@@ -488,51 +447,6 @@ class ProductController extends Controller
     {
         if (is_string($request->input('sku'))) {
             $request->merge(['sku' => Str::upper(trim($request->input('sku')))]);
-        }
-    }
-
-    /**
-     * Store uploaded image files or image_url on a product.
-     */
-    private function attachUploadedOrProvidedImages(
-        Request $request,
-        Product $product,
-        ?string $imageUrl,
-    ): void {
-        $disk = Storage::disk('public');
-        $paths = [];
-        try {
-            $files = $request->file('images') ?? [];
-            if ($request->hasFile('image')) {
-                array_unshift($files, $request->file('image'));
-            }
-
-            foreach ($files as $file) {
-                $path = $disk->putFile('products', $file);
-                abort_unless($path, 500, 'Không thể lưu ảnh sản phẩm.');
-                $paths[] = $path;
-            }
-
-            $urls = array_map(fn ($path) => '/storage/'.$path, $paths);
-            if ($urls === [] && filled($imageUrl)) {
-                $urls[] = trim($imageUrl);
-            }
-            if ($urls === []) {
-                return;
-            }
-
-            $product->images()->where('is_primary', true)->update(['is_primary' => false]);
-            foreach ($urls as $index => $url) {
-                $product->images()->updateOrCreate(['image_url' => $url], [
-                    'alt_text' => $product->name,
-                    'is_primary' => $index === 0,
-                ]);
-            }
-        } catch (Throwable $exception) {
-            if ($paths !== []) {
-                $disk->delete($paths);
-            }
-            throw $exception;
         }
     }
 
@@ -637,19 +551,6 @@ class ProductController extends Controller
         return $candidate;
     }
 
-    private function deleteLocalStorageFile(?string $url): void
-    {
-        if (! $url || ! preg_match('~^/storage/products/[a-zA-Z0-9]{40}\.(?:jpe?g|png|webp)$~D', $url)) {
-            return;
-        }
-
-        if (! ProductImage::where('image_url', $url)->exists()
-            && ! OrderItem::where('product_image', $url)->exists()
-            && ! Category::where('image_url', $url)->exists()) {
-            Storage::disk('public')->delete(Str::after($url, '/storage/'));
-        }
-    }
-
     /**
      * @return list<mixed>
      */
@@ -698,9 +599,10 @@ class ProductController extends Controller
         $variants = $product->variants;
         $totalStock = (int) $variants->sum('stock_quantity');
 
-        $stockStatus = $totalStock <= 0
+        $availableStock = (int) $variants->where('is_active', true)->sum('stock_quantity');
+        $stockStatus = $availableStock <= 0
             ? 'out_of_stock'
-            : ($totalStock < 10 ? 'low_stock' : 'in_stock');
+            : ($availableStock < 10 ? 'low_stock' : 'in_stock');
 
         $colors = $variants
             ->map(fn (ProductVariant $v): ?array => $v->color ? [
@@ -748,6 +650,7 @@ class ProductController extends Controller
             'discount_percent' => $product->discount_percent,
             'sold_count' => (int) $product->sold_count,
             'total_stock' => $totalStock,
+            'available_stock' => $availableStock,
             'stock_status' => $stockStatus,
             'colors' => $colors,
             'size_label' => $sizeValues !== [] ? implode(' / ', $sizeValues) : 'Tiêu chuẩn',

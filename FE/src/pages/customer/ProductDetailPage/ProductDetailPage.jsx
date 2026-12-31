@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   createProductReviewApi,
   getProductDetailApi,
@@ -8,6 +8,11 @@ import {
 import ProductCard from '../../../components/customer/ProductCard/ProductCard'
 import { formatPrice } from '../../../data/products'
 import './ProductDetailPage.css'
+
+function variantOption(variant, groupId) {
+  if (!variant) return null
+  return groupId === 'color' ? variant.color?.name ?? 'Mặc định' : variant.size?.value ?? 'Tiêu chuẩn'
+}
 
 function formatReviewDate(isoString) {
   if (!isoString) return ''
@@ -31,7 +36,7 @@ function ProductDetailPage({
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
   const [selectedImageIndex, setSelectedImageIndex] = useState(0)
-  const [selectedOptions, setSelectedOptions] = useState({})
+  const [selectedVariantId, setSelectedVariantId] = useState(null)
   const [quantity, setQuantity] = useState(1)
   const [activeTab, setActiveTab] = useState('specs')
   const [showAddedFeedback, setShowAddedFeedback] = useState(false)
@@ -63,11 +68,7 @@ function ProductDetailPage({
         const mapped = mapProductFromApi(raw)
         setProduct(mapped)
         setReviews(reviewRes.items || [])
-        const initialOptions = {}
-        ;(mapped?.optionGroups || []).forEach((group) => {
-          initialOptions[group.id] = group.options[0]
-        })
-        setSelectedOptions(initialOptions)
+        setSelectedVariantId(mapped?.defaultVariant?.id ?? null)
         setSelectedImageIndex(0)
         setQuantity(1)
         setShowAddedFeedback(false)
@@ -121,21 +122,7 @@ function ProductDetailPage({
     }
   }
 
-  const matchedVariant = useMemo(() => {
-    if (!product?.variants?.length) return null
-    return (
-      product.variants.find((variant) => {
-        const colorOk =
-          !selectedOptions.color || variant.color?.name === selectedOptions.color
-        const sizeGroupKey = variant.size?.group
-        const sizeOk =
-          !sizeGroupKey ||
-          !selectedOptions[sizeGroupKey] ||
-          variant.size?.value === selectedOptions[sizeGroupKey]
-        return colorOk && sizeOk
-      }) || null
-    )
-  }, [product, selectedOptions])
+  const matchedVariant = product?.variants.find((variant) => variant.id === selectedVariantId)
 
   if (isLoading) {
     return (
@@ -176,7 +163,12 @@ function ProductDetailPage({
   const handleSelectOption = (groupId, value) => {
     setQuantity(1)
     setShowAddedFeedback(false)
-    setSelectedOptions((prev) => ({ ...prev, [groupId]: value }))
+    const candidates = product.variants.filter((variant) => variantOption(variant, groupId) === value)
+    const otherGroup = groupId === 'color' ? 'size' : 'color'
+    const match = candidates.find((variant) =>
+      variantOption(variant, otherGroup) === variantOption(matchedVariant, otherGroup))
+    const next = match ?? candidates.find((variant) => variant.stock_quantity > 0) ?? candidates[0]
+    setSelectedVariantId(next?.id ?? null)
   }
 
   const handleUpdateQty = (delta) => {
@@ -278,12 +270,13 @@ function ProductDetailPage({
                 <span className="detail-option-group__label">{group.label}</span>
                 <div className="detail-option-group__list">
                   {group.options.map((opt) => {
-                    const isSelected = selectedOptions[group.id] === opt
+                    const isSelected = variantOption(matchedVariant, group.id) === opt
                     return (
                       <button
                         key={opt}
                         type="button"
                         className={`detail-option-btn ${isSelected ? 'detail-option-btn--active' : ''}`}
+                        aria-pressed={isSelected}
                         onClick={() => handleSelectOption(group.id, opt)}
                       >
                         {opt}

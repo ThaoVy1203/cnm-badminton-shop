@@ -41,7 +41,9 @@ class CatalogController extends Controller
                     ->orderBy('id'),
             ])
             ->withCount([
-                'products' => fn ($query) => $query->where('products.is_active', true),
+                'products' => fn ($query) => $query
+                    ->where('products.is_active', true)
+                    ->where('subcategories.is_visible', true),
             ])
             ->orderBy('id')
             ->get();

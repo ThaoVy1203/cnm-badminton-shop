@@ -6,7 +6,7 @@ import {
   mapProductFromApi,
 } from '../../../api/catalogApi'
 import ProductCard from '../../../components/customer/ProductCard/ProductCard'
-import { formatPrice } from '../../../data/products'
+import { formatPrice, playStyles } from '../../../data/products'
 import './ProductDetailPage.css'
 
 function variantOption(variant, groupId) {
@@ -155,6 +155,7 @@ function ProductDetailPage({
     )
   }
 
+  const playStyle = playStyles[product.playStyle]
   const activeImage = product.gallery[selectedImageIndex] || product.gallery[0]
   const savings = product.originalPrice ? product.originalPrice - product.price : 0
   const variantStock = matchedVariant ? matchedVariant.stock_quantity : 0
@@ -210,6 +211,7 @@ function ProductDetailPage({
                   type="button"
                   className={`detail-thumb ${selectedImageIndex === index ? 'detail-thumb--active' : ''}`}
                   onClick={() => setSelectedImageIndex(index)}
+                  aria-pressed={selectedImageIndex === index}
                   aria-label={`Xem ảnh ${index + 1}: ${img.alt}`}
                 >
                   <img src={img.src} alt={img.alt} className="detail-thumb__img" />
@@ -223,7 +225,8 @@ function ProductDetailPage({
             <div className="detail-head">
               <div className="detail-meta-top">
                 <span className="detail-brand">{product.brand}</span>
-                <span className="detail-stock">{stockDisplay}</span>
+                {playStyle && <span className="detail-style">Lối chơi {playStyle.toLowerCase()}</span>}
+                <span className="detail-stock" role="status">{stockDisplay}</span>
               </div>
 
               <h1 className="detail-title">{product.name}</h1>
@@ -262,7 +265,7 @@ function ProductDetailPage({
               )}
             </div>
 
-            <p className="detail-desc">{product.description}</p>
+            {product.description && <p className="detail-desc">{product.description}</p>}
 
             {/* Dynamic Option Groups */}
             {product.optionGroups.map((group) => (
@@ -294,6 +297,7 @@ function ProductDetailPage({
                   type="button"
                   aria-label="Giảm số lượng"
                   className="qty-control__btn"
+                  disabled={quantity <= 1}
                   onClick={() => handleUpdateQty(-1)}
                 >
                   <span className="material-symbols-outlined" aria-hidden="true">
@@ -411,6 +415,12 @@ function ProductDetailPage({
                 </div>
 
                 <div className="specs-list">
+                  {product.subcategoryName && (
+                    <div className="specs-item">
+                      <span className="specs-item__label">Danh mục con</span>
+                      <span className="specs-item__value">{product.subcategoryName}</span>
+                    </div>
+                  )}
                   {product.specs.map((spec) => (
                     <div key={spec.label} className="specs-item">
                       <span className="specs-item__label">{spec.label}</span>
@@ -431,7 +441,9 @@ function ProductDetailPage({
                   <h2 className="detail-panel-card__title detail-panel-card__title--bordered">
                     Đặc điểm nổi bật
                   </h2>
-                  <p className="detail-highlight-summary">{product.highlightSummary}</p>
+                  <p className="detail-highlight-summary">
+                    {product.highlightSummary || (!product.highlights.length && 'Chưa có thông tin nổi bật.')}
+                  </p>
                 </div>
 
                 <ul className="detail-highlight-list">

@@ -39,6 +39,12 @@ export const brandOptions = [
   { value: 'LI-NING', label: 'Li-Ning' },
 ]
 
+export const playStyles = {
+  attack: 'Tấn công',
+  defense: 'Phòng thủ',
+  balanced: 'Cân bằng',
+}
+
 export const priceRangeOptions = [
   { value: 'all', label: 'Tất cả mức giá' },
   { value: 'under-1m', label: 'Dưới 1.000.000₫' },

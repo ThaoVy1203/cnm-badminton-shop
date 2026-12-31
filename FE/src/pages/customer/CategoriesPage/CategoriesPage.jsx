@@ -127,11 +127,8 @@ function CategoriesPage({
                       {(group.subcategories || []).map((sub) => (
                         <a
                           key={sub.id}
-                          href={`#/products?category=${group.slug}`}
-                          onClick={(event) => {
-                            event.preventDefault()
-                            onNavigate?.('products', null, group.slug)
-                          }}
+                          href={`#/products?category=${group.slug}&subcategory=${sub.slug}`}
+                          onClick={() => window.scrollTo(0, 0)}
                           className="cat-group-card__tag"
                         >
                           {sub.name}

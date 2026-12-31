@@ -10,6 +10,7 @@ import {
   updateAdminSubcategoryApi,
 } from '../../../api/adminApi'
 import { resolveAssetUrl } from '../../../api/axios'
+import { playStyles } from '../../../data/products'
 import './CategoryManagePage.css'
 
 function DeleteCategoryDialog({ item, onCancel, onConfirm }) {
@@ -117,6 +118,7 @@ function CategoryManagePage({
   const [isSaving, setIsSaving] = useState(false)
   const [previousPath, setPreviousPath] = useState(adminSubPath)
   const [formState, setFormState] = useState(null)
+  const [subStyle, setSubStyle] = useState('')
   const [subName, setSubName] = useState('')
   const [editingSubId, setEditingSubId] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
@@ -166,6 +168,7 @@ function CategoryManagePage({
   if (previousPath !== adminSubPath) {
     setPreviousPath(adminSubPath)
     setFormState(null)
+    setSubStyle('')
     setSubName('')
     setEditingSubId(null)
     setDeleteTarget(null)
@@ -253,6 +256,7 @@ function CategoryManagePage({
   }
 
   const resetSubForm = () => {
+    setSubStyle('')
     setSubName('')
     setEditingSubId(null)
   }
@@ -337,10 +341,11 @@ function CategoryManagePage({
     event.preventDefault()
     const name = subName.trim()
     if (!name) return
+    const fields = { name, play_style: subStyle || null }
     runAction(
       () => editingSubId
-        ? updateAdminSubcategoryApi(editingSubId, { name })
-        : createAdminSubcategoryApi(activeCategory.id, { name }),
+        ? updateAdminSubcategoryApi(editingSubId, fields)
+        : createAdminSubcategoryApi(activeCategory.id, fields),
       (data) => {
         saveChild(data)
         resetSubForm()
@@ -627,6 +632,13 @@ function CategoryManagePage({
                 required
                 disabled={isSaving}
               />
+              <select className="cat-form-control" aria-label="Lối chơi của danh mục con"
+                value={subStyle} onChange={(event) => setSubStyle(event.target.value)} disabled={isSaving}>
+                <option value="">Không phân loại lối chơi</option>
+                {Object.entries(playStyles).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
               {editingSubId && (
                 <button type="button" className="cat-footer-back-btn" onClick={resetSubForm}>
                   Hủy
@@ -653,7 +665,10 @@ function CategoryManagePage({
                   {activeCategory.subcategories.length > 0 ? (
                     activeCategory.subcategories.map((sub) => (
                       <tr key={sub.id}>
-                        <th scope="row" className="cat-table__name">{sub.name}</th>
+                        <th scope="row" className="cat-table__name">
+                          {sub.name}
+                          {sub.play_style && <small> · {playStyles[sub.play_style]}</small>}
+                        </th>
                         <td className="cat-table__count tabular-nums">{sub.products_count}</td>
                         <td>
                           <span
@@ -675,6 +690,7 @@ function CategoryManagePage({
                               onClick={() => {
                                 setEditingSubId(sub.id)
                                 setSubName(sub.name)
+                                setSubStyle(sub.play_style ?? '')
                                 subInput.current?.focus()
                                 subInput.current?.select()
                               }}

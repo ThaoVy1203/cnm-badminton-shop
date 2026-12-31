@@ -804,6 +804,11 @@
   margin-bottom: 12px;
 }
 
+.cat-sub-form select {
+  width: auto;
+  max-width: 100%;
+}
+
 .cat-sub-form input {
   flex: 1 1 220px;
   min-width: 0;

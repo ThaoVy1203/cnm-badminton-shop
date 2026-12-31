@@ -131,6 +131,11 @@ function getRouteFromHash() {
       ...DEFAULT_ROUTE,
       page: 'products',
       category: params.get('category') || 'all',
+      filters: Object.fromEntries(
+        ['search', 'brand', 'price', 'play_style', 'subcategory', 'sale_only', 'sort', 'page']
+          .filter((key) => params.get(key))
+          .map((key) => [key, params.get(key)]),
+      ),
     }
   }
   if (hash.startsWith('#/about')) {
@@ -211,6 +216,7 @@ function getRouteFromHash() {
 function buildHash({
   page,
   category = 'all',
+  filters = {},
   productId = null,
   profileTab = 'info',
   orderId = null,
@@ -226,7 +232,12 @@ function buildHash({
   if (page === 'categories') return '#/categories'
   if (page === 'product-detail' && productId) return `#/products/${productId}`
   if (page === 'products') {
-    return category && category !== 'all' ? `#/products?category=${category}` : '#/products'
+    const params = new URLSearchParams()
+    if (category && category !== 'all') params.set('category', category)
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) params.set(key, value)
+    }
+    return params.size ? `#/products?${params}` : '#/products'
   }
   if (page === 'about') return '#/about'
   if (page === 'cart') return '#/cart'
@@ -257,7 +268,8 @@ function App() {
   const [addresses, setAddresses] = useState([])
   const [isLoadingCustomerData, setIsLoadingCustomerData] = useState(false)
   const [toastMessage, setToastMessage] = useState('')
-  const [searchQuery, setSearchQuery] = useState('')
+  const [draftSearch, setDraftSearch] = useState('')
+  const searchQuery = route.page === 'products' ? route.filters?.search ?? '' : draftSearch
   const [adminSearchQuery, setAdminSearchQuery] = useState('')
   const [emailSent, setEmailSent] = useState(false)
   const [settingsSaved, setSettingsSaved] = useState(false)
@@ -737,16 +749,30 @@ function App() {
     return addProduct(...args)
   }
 
-  const handleSearchSubmit = useCallback(() => {
-    if (route.page === 'home') {
-      const section = document.getElementById('bestsellers')
-      if (section) {
-        section.scrollIntoView({ behavior: 'smooth' })
-      }
-    } else if (route.page !== 'categories' && route.page !== 'products') {
-      handleNavigate('products', null, 'all')
+  const updateCatalog = (filters, category = route.category) => {
+    const next = { ...DEFAULT_ROUTE, page: 'products', category, filters }
+    window.history.replaceState(null, '', buildHash(next))
+    setRoute(next)
+  }
+
+  const setSearchQuery = (value) => {
+    if (route.page === 'products') {
+      updateCatalog({ ...route.filters, search: value, page: undefined })
+    } else {
+      setDraftSearch(value)
     }
-  }, [route.page, handleNavigate])
+  }
+
+  const handleSearchSubmit = () => {
+    const filters = route.page === 'products' ? route.filters : {}
+    pushRoute({
+      ...DEFAULT_ROUTE,
+      page: 'products',
+      category: route.page === 'products' ? route.category : 'all',
+      filters: { ...filters, search: searchQuery.trim(), page: undefined },
+    })
+    setDraftSearch('')
+  }
 
   useEffect(() => {
     if (!route.socialError || (route.page !== 'login' && route.page !== 'register')) {
@@ -1317,9 +1343,8 @@ function App() {
       {route.page === 'products' && (
         <ProductsPage
           activeCategory={route.category}
-          onCategoryChange={(category) => handleNavigate('products', null, category)}
-          searchQuery={searchQuery}
-          onClearSearch={() => setSearchQuery('')}
+          filters={route.filters}
+          onFiltersChange={updateCatalog}
           onAddToCart={handleAddToCart}
           onViewDetail={handleViewDetail}
         />

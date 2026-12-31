@@ -11,10 +11,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'category_id',
     'name',
     'slug',
+    'play_style',
     'is_visible',
 ])]
 class Subcategory extends Model
 {
+    public const PLAY_STYLES = ['attack', 'defense', 'balanced'];
+
     /**
      * Get the attributes that should be cast.
      *

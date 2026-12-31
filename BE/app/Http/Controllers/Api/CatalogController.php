@@ -8,11 +8,13 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StoreSetting;
+use App\Models\Subcategory;
 use App\Support\PaginatesCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class CatalogController extends Controller
 {
@@ -62,6 +64,7 @@ class CatalogController extends Controller
                     'id' => $sub->id,
                     'name' => $sub->name,
                     'slug' => $sub->slug,
+                    'play_style' => $sub->play_style,
                 ])->values()->all(),
             ])->values()->all(),
         ]);
@@ -75,7 +78,7 @@ class CatalogController extends Controller
         $brands = Brand::query()
             ->where('is_active', true)
             ->withCount([
-                'products' => fn ($query) => $query->where('products.is_active', true),
+                'products' => fn ($query) => $query->visibleInStore(),
             ])
             ->orderBy('id')
             ->get();
@@ -95,19 +98,26 @@ class CatalogController extends Controller
      */
     public function products(Request $request): JsonResponse
     {
-        $query = Product::query()
-            ->where('is_active', true)
-            ->whereHas('subcategory', fn ($sq) => $sq
-                ->where('is_visible', true)
-                ->whereHas('category', fn ($cq) => $cq->where('is_visible', true))
-            )
-            ->with([
-                'brand',
-                'subcategory.category',
-                'primaryImage',
-                'images' => fn ($q) => $q->orderByDesc('is_primary')->orderBy('id'),
-                'variants' => fn ($q) => $q->where('is_active', true)->with(['color', 'size'])->orderBy('id'),
-            ]);
+        $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'brand' => ['nullable', 'string'],
+            'category' => ['nullable', 'string'],
+            'subcategory' => ['nullable', 'string'],
+            'play_style' => ['nullable', 'string', Rule::in(Subcategory::PLAY_STYLES)],
+            'min_price' => ['nullable', 'integer', 'min:0'],
+            'max_price' => ['nullable', 'integer', 'min:0', Rule::when($request->filled('min_price'), 'gte:min_price')],
+            'sort' => ['nullable', 'string'],
+            'tab' => ['nullable', 'string'],
+        ], [
+            'play_style.in' => 'Lối chơi không hợp lệ.',
+            'max_price.gte' => 'Giá tối đa phải lớn hơn hoặc bằng giá tối thiểu.',
+        ]);
+
+        $query = Product::visibleInStore();
+        $search = $this->normalizeSearch((string) $request->query('search'));
+        if ($search !== '') {
+            $query->with($this->searchRelations());
+        }
 
         $categoryParam = trim((string) $request->query('category', ''));
         if ($categoryParam !== '' && $categoryParam !== 'all') {
@@ -150,16 +160,8 @@ class CatalogController extends Controller
             }
         }
 
-        $search = Str::lower(trim((string) $request->query('search', '')));
-        if ($search !== '') {
-            $like = "%{$search}%";
-            $query->where(function ($q) use ($like): void {
-                $q->whereRaw('LOWER(name) LIKE ?', [$like])
-                    ->orWhereRaw('LOWER(slug) LIKE ?', [$like])
-                    ->orWhereHas('brand', fn ($bq) => $bq->whereRaw('LOWER(name) LIKE ?', [$like]))
-                    ->orWhereHas('subcategory', fn ($sq) => $sq->whereRaw('LOWER(name) LIKE ?', [$like]))
-                    ->orWhereHas('subcategory.category', fn ($cq) => $cq->whereRaw('LOWER(name) LIKE ?', [$like]));
-            });
+        if ($request->filled('play_style')) {
+            $query->whereHas('subcategory', fn ($sub) => $sub->where('play_style', $request->query('play_style')));
         }
 
         $tab = Str::lower(trim((string) $request->query('tab', '')));
@@ -184,6 +186,23 @@ class CatalogController extends Controller
             $products = $products->filter(fn (Product $p): bool => $p->sale_price <= $maxVal);
         }
 
+        // Normalize both sides in PHP for consistent Vietnamese matching on SQLite and PostgreSQL.
+        if ($search !== '') {
+            $terms = explode(' ', $search);
+            $products = $products->filter(function (Product $product) use ($terms): bool {
+                $text = implode(' ', [
+                    $product->name,
+                    $product->slug,
+                    $product->brand?->name,
+                    $product->subcategory?->name,
+                    $product->subcategory?->category?->name,
+                    $product->variants->pluck('sku')->implode(' '),
+                ]);
+
+                return Str::containsAll($this->normalizeSearch($text), $terms);
+            });
+        }
+
         $sort = Str::lower(trim((string) $request->query('sort', '')));
         if ($sort === '' && $tab === 'bestseller') {
             $sort = 'sold';
@@ -202,25 +221,48 @@ class CatalogController extends Controller
 
         $limit = $request->query('limit');
         if (is_numeric($limit) && (int) $limit > 0) {
-            $limited = $products->take((int) $limit)->values();
-
-            return response()->json([
-                'data' => $limited->map(fn (Product $product): array => $this->formatProductSummary($product))->all(),
-                'meta' => [
-                    'current_page' => 1,
-                    'last_page' => 1,
-                    'per_page' => $limited->count(),
-                    'total' => $products->count(),
-                ],
-            ]);
+            $items = $products->take((int) $limit)->values();
+            $meta = [
+                'current_page' => 1,
+                'last_page' => 1,
+                'per_page' => $items->count(),
+                'total' => $products->count(),
+            ];
+        } else {
+            ['items' => $items, 'meta' => $meta] = $this->paginateCollection($products, $request, 12);
         }
 
-        $paginated = $this->paginateCollection($products, $request, 12);
+        // Load gallery and variant options only for products on the requested page.
+        $items->loadMissing($this->productRelations());
 
         return response()->json([
-            'data' => $paginated['items']->map(fn (Product $product): array => $this->formatProductSummary($product))->all(),
-            'meta' => $paginated['meta'],
+            'data' => $items->map(fn (Product $product): array => $this->formatProductSummary($product))->all(),
+            'meta' => $meta,
         ]);
+    }
+
+    private function searchRelations(): array
+    {
+        return [
+            'brand',
+            'subcategory.category',
+            'variants' => fn ($q) => $q->where('is_active', true)->orderBy('id'),
+        ];
+    }
+
+    private function productRelations(): array
+    {
+        return [
+            ...$this->searchRelations(),
+            'variants.color',
+            'variants.size',
+            'images' => fn ($q) => $q->orderByDesc('is_primary')->orderBy('id'),
+        ];
+    }
+
+    private function normalizeSearch(string $text): string
+    {
+        return Str::squish(Str::lower(Str::ascii($text, 'vi', false)));
     }
 
     /**
@@ -228,24 +270,13 @@ class CatalogController extends Controller
      */
     public function productDetail(string $idOrSlug): JsonResponse
     {
-        $product = Product::query()
-            ->where('is_active', true)
-            ->whereHas('subcategory', fn ($sq) => $sq
-                ->where('is_visible', true)
-                ->whereHas('category', fn ($cq) => $cq->where('is_visible', true))
-            )
+        $product = Product::visibleInStore()
             ->when(
                 ctype_digit($idOrSlug),
                 fn ($q) => $q->where('id', (int) $idOrSlug),
                 fn ($q) => $q->where('slug', $idOrSlug),
             )
-            ->with([
-                'brand',
-                'subcategory.category',
-                'primaryImage',
-                'images' => fn ($q) => $q->orderByDesc('is_primary')->orderBy('id'),
-                'variants' => fn ($q) => $q->where('is_active', true)->with(['color', 'size'])->orderBy('id'),
-            ])
+            ->with($this->productRelations())
             ->first();
 
         if (! $product) {
@@ -256,16 +287,9 @@ class CatalogController extends Controller
 
         $categoryId = $product->subcategory?->category_id;
 
-        $related = Product::query()
-            ->where('is_active', true)
+        $related = Product::visibleInStore()
             ->where('id', '!=', $product->id)
-            ->with([
-                'brand',
-                'subcategory.category',
-                'primaryImage',
-                'images' => fn ($q) => $q->orderByDesc('is_primary')->orderBy('id'),
-                'variants' => fn ($q) => $q->where('is_active', true)->with(['color', 'size'])->orderBy('id'),
-            ])
+            ->with($this->productRelations())
             ->orderByRaw(
                 $categoryId
                     ? 'CASE WHEN EXISTS (SELECT 1 FROM subcategories WHERE subcategories.id = products.subcategory_id AND subcategories.category_id = ?) THEN 0 ELSE 1 END'
@@ -302,7 +326,7 @@ class CatalogController extends Controller
      */
     private function formatProductSummary(Product $product): array
     {
-        $primaryImage = $product->primaryImage ?? $product->images->first();
+        $primaryImage = $product->images->first();
         $variants = $product->variants;
         $totalStock = (int) $variants->sum('stock_quantity');
         $defaultVariant = $variants->first(fn (ProductVariant $v): bool => $v->stock_quantity > 0)
@@ -331,6 +355,7 @@ class CatalogController extends Controller
                 'name' => $subcategory->name,
                 'slug' => $subcategory->slug,
             ] : null,
+            'play_style' => $subcategory?->play_style,
             'price' => $product->sale_price,
             'original_price' => $product->discount_percent ? (int) $product->price : null,
             'base_price' => (int) $product->price,

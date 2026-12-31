@@ -11,6 +11,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class CategoryController extends Controller
 {
@@ -197,11 +198,14 @@ class CategoryController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:255'],
             'is_visible' => ['sometimes', 'boolean'],
+            'play_style' => ['nullable', Rule::in(Subcategory::PLAY_STYLES)],
         ], [
             'name.required' => 'Vui lòng nhập tên danh mục con.',
+            'play_style.in' => 'Lối chơi không hợp lệ.',
         ]);
 
         $sub = $category->subcategories()->create([
+            'play_style' => $validated['play_style'] ?? null,
             'name' => trim($validated['name']),
             'slug' => $this->generateUniqueSlug(Subcategory::class, $validated['slug'] ?? $validated['name']),
             'is_visible' => array_key_exists('is_visible', $validated)
@@ -216,6 +220,7 @@ class CategoryController extends Controller
                 'category_id' => $sub->category_id,
                 'name' => $sub->name,
                 'slug' => $sub->slug,
+                'play_style' => $sub->play_style,
                 'is_visible' => (bool) $sub->is_visible,
                 'products_count' => 0,
             ],
@@ -238,12 +243,15 @@ class CategoryController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:255'],
             'is_visible' => ['sometimes', 'boolean'],
+            'play_style' => ['nullable', Rule::in(Subcategory::PLAY_STYLES)],
         ], [
             'name.required' => 'Vui lòng nhập tên danh mục con.',
+            'play_style.in' => 'Lối chơi không hợp lệ.',
         ]);
 
         $slug = $validated['slug'] ?? ($validated['name'] === $sub->name ? $sub->slug : $validated['name']);
         $sub->update([
+            'play_style' => array_key_exists('play_style', $validated) ? $validated['play_style'] : $sub->play_style,
             'name' => trim($validated['name']),
             'slug' => $this->generateUniqueSlug(Subcategory::class, $slug, $sub->id),
             'is_visible' => array_key_exists('is_visible', $validated)
@@ -258,6 +266,7 @@ class CategoryController extends Controller
                 'category_id' => $sub->category_id,
                 'name' => $sub->name,
                 'slug' => $sub->slug,
+                'play_style' => $sub->play_style,
                 'is_visible' => (bool) $sub->is_visible,
                 'products_count' => (int) $sub->products_count,
             ],
@@ -393,6 +402,7 @@ class CategoryController extends Controller
                 'id' => $sub->id,
                 'name' => $sub->name,
                 'slug' => $sub->slug,
+                'play_style' => $sub->play_style,
                 'is_visible' => (bool) $sub->is_visible,
                 'products_count' => (int) $sub->products_count,
             ])->values()->all(),

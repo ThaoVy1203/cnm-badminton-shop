@@ -1,82 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { products } from '../../../data/products'
+import { getAdminWarrantiesApi, updateAdminWarrantyApi } from '../../../api/adminApi'
+import { resolveAssetUrl } from '../../../api/axios'
 import './WarrantyManagePage.css'
 
-const PRODUCT_WARRANTY_SEED = {
-  1: {
-    category: 'Vợt cầu lông',
-    subcategory: 'Vợt thiên công',
-    warrantyMonths: 6,
-    warrantyNote:
-      'Bảo hành 6 tháng lỗi kỹ thuật khung vợt từ nhà sản xuất (không áp dụng va chạm hoặc căng vượt mức kg quy định).',
-  },
-  2: {
-    category: 'Vợt cầu lông',
-    subcategory: 'Vợt thiên thủ',
-    warrantyMonths: 6,
-    warrantyNote: 'Bảo hành 6 tháng lỗi kỹ thuật khung vợt chính hãng.',
-  },
-  3: {
-    category: 'Giày cầu lông',
-    subcategory: 'Giày unisex',
-    warrantyMonths: null,
-    warrantyNote: '',
-  },
-  4: {
-    category: 'Túi & Balo',
-    subcategory: 'Balo cầu lông',
-    warrantyMonths: 6,
-    warrantyNote: 'Bảo hành 6 tháng lỗi đường may và khóa kéo.',
-  },
-  5: {
-    category: 'Thời trang',
-    subcategory: 'Áo',
-    warrantyMonths: null,
-    warrantyNote: '',
-  },
-  6: {
-    category: 'Phụ kiện',
-    subcategory: 'Quả cầu',
-    warrantyMonths: null,
-    warrantyNote: '',
-  },
-  7: {
-    category: 'Vợt cầu lông',
-    subcategory: 'Vợt thiên công',
-    warrantyMonths: 6,
-    warrantyNote: 'Bảo hành 6 tháng lỗi kỹ thuật khung vợt từ nhà sản xuất.',
-  },
-  8: {
-    category: 'Phụ kiện',
-    subcategory: 'Dây cước',
-    warrantyMonths: null,
-    warrantyNote: '',
-  },
-}
-
-const INITIAL_WARRANTIES = products.map((product) => {
-  const seed = PRODUCT_WARRANTY_SEED[product.id] || {
-    category: 'Phụ kiện',
-    subcategory: 'Khác',
-    warrantyMonths: null,
-    warrantyNote: '',
-  }
-
+function mapWarrantyFromApi(item) {
   return {
-    id: String(product.id),
-    name: product.name,
-    brand: product.brand,
-    category: seed.category,
-    subcategory: seed.subcategory,
-    image: product.image,
-    warrantyMonths: seed.warrantyMonths,
-    warrantyNote: seed.warrantyNote,
+    id: String(item.id),
+    name: item.name,
+    brand: item.brand || '',
+    category: item.category?.name || 'Khác',
+    subcategory: item.subcategory || '',
+    image: resolveAssetUrl(item.image_url) || '/images/Products/racket.jpeg',
+    warrantyMonths: item.warranty_months ?? null,
+    warrantyNote: item.warranty_note || '',
   }
-})
-
-const CATEGORY_FILTER_OPTIONS = Array.from(
-  new Set(INITIAL_WARRANTIES.map((item) => item.category)),
-)
+}
 
 const DURATION_OPTIONS = [
   { label: 'Không bảo hành (NULL)', value: '' },
@@ -114,13 +52,40 @@ export default function WarrantyManagePage({
   onNavigateSubPath,
   registerBackFromSubView,
 }) {
-  const [warranties, setWarranties] = useState(INITIAL_WARRANTIES)
+  const [warranties, setWarranties] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [formState, setFormState] = useState(null)
   const [toastMessage, setToastMessage] = useState('')
   const toastTimerRef = useRef(null)
+
+  useEffect(() => {
+    let isMounted = true
+    getAdminWarrantiesApi()
+      .then(({ items }) => {
+        if (!isMounted) return
+        setWarranties(items.map(mapWarrantyFromApi))
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setWarranties([])
+      })
+      .finally(() => {
+        if (!isMounted) return
+        setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  const categoryFilterOptions = useMemo(
+    () => Array.from(new Set(warranties.map((item) => item.category))),
+    [warranties],
+  )
 
   const showToast = (msg) => {
     setToastMessage(msg)
@@ -237,7 +202,7 @@ export default function WarrantyManagePage({
     })
   }
 
-  const handleSave = (event) => {
+  const handleSave = async (event) => {
     event.preventDefault()
     if (!activeItem || !resolvedFormState) return
 
@@ -246,19 +211,20 @@ export default function WarrantyManagePage({
       : null
     const nextNote = parsedMonths !== null ? resolvedFormState.warrantyNote.trim() : ''
 
-    setWarranties((prev) =>
-      prev.map((item) =>
-        item.id === activeItem.id
-          ? {
-              ...item,
-              warrantyMonths: parsedMonths,
-              warrantyNote: nextNote,
-            }
-          : item,
-      ),
-    )
-    closeSubView()
-    showToast(`Đã lưu bảo hành cho sản phẩm: ${activeItem.name}`)
+    try {
+      const res = await updateAdminWarrantyApi(activeItem.id, {
+        warrantyMonths: parsedMonths,
+        warrantyNote: nextNote,
+      })
+      const updated = mapWarrantyFromApi(res.data)
+      setWarranties((prev) =>
+        prev.map((item) => (item.id === activeItem.id ? updated : item)),
+      )
+      closeSubView()
+      showToast(res.message || `Đã lưu bảo hành cho sản phẩm: ${activeItem.name}`)
+    } catch (error) {
+      showToast(error.response?.data?.message || 'Không thể lưu chính sách bảo hành.')
+    }
   }
 
   if (subView?.mode === 'detail' && activeItem) {
@@ -587,7 +553,7 @@ export default function WarrantyManagePage({
           className="warranty-filter-select"
         >
           <option value="all">Tất cả danh mục</option>
-          {CATEGORY_FILTER_OPTIONS.map((category) => (
+          {categoryFilterOptions.map((category) => (
             <option key={category} value={category}>
               {category}
             </option>
@@ -639,7 +605,13 @@ export default function WarrantyManagePage({
               </tr>
             </thead>
             <tbody>
-              {filteredWarranties.length === 0 ? (
+              {isLoading ? (
+                <tr>
+                  <td colSpan={5} className="warranty-empty-cell">
+                    Đang tải dữ liệu bảo hành sản phẩm...
+                  </td>
+                </tr>
+              ) : filteredWarranties.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="warranty-empty-cell">
                     Không tìm thấy sản phẩm phù hợp với bộ lọc hiện tại.

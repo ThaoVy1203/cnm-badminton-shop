@@ -2,7 +2,10 @@
 
 namespace Database\Seeders;
 
+use App\Models\Cart;
+use App\Models\CartItem;
 use App\Models\Coupon;
+use App\Models\ProductVariant;
 use App\Models\User;
 use App\Models\UserAddress;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
@@ -82,5 +85,38 @@ class DatabaseSeeder extends Seeder
         );
 
         $this->call(OrderSeeder::class);
+
+        $cart = Cart::firstOrCreate([
+            'user_id' => $customer->id,
+        ]);
+
+        $demoCartSkus = [
+            'AX77P-XANH-4U' => 1,
+            'CZ3-DBH-42' => 1,
+        ];
+
+        $cartVariants = ProductVariant::query()
+            ->whereIn('sku', array_keys($demoCartSkus))
+            ->get()
+            ->keyBy('sku');
+
+        foreach ($demoCartSkus as $sku => $quantity) {
+            $variant = $cartVariants->get($sku);
+            if (! $variant) {
+                continue;
+            }
+
+            CartItem::updateOrCreate(
+                [
+                    'cart_id' => $cart->id,
+                    'product_variant_id' => $variant->id,
+                ],
+                [
+                    'quantity' => $quantity,
+                ]
+            );
+        }
+
+        $this->call(AdminModulesSeeder::class);
     }
 }

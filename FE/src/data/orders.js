@@ -3,6 +3,10 @@ export const ORDER_STATUS_META = {
     label: 'Chờ xác nhận',
     icon: 'schedule',
   },
+  confirmed: {
+    label: 'Đã xác nhận',
+    icon: 'inventory_2',
+  },
   shipping: {
     label: 'Đang giao',
     icon: 'local_shipping',
@@ -20,6 +24,7 @@ export const ORDER_STATUS_META = {
 export const ORDER_TABS = [
   { id: 'all', label: 'Tất cả' },
   { id: 'pending', label: 'Chờ xác nhận' },
+  { id: 'confirmed', label: 'Đã xác nhận' },
   { id: 'shipping', label: 'Đang giao' },
   { id: 'completed', label: 'Hoàn thành' },
   { id: 'cancelled', label: 'Đã hủy' },

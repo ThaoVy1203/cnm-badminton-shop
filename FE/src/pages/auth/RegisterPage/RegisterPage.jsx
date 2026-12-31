@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { getSocialAuthRedirectUrl, registerApi } from '../../../api/authApi'
 import logoHeader from '../../../assets/images/logo_header.png'
 import '../Auth.css'
 
-function RegisterPage({ onNavigate }) {
+function RegisterPage({ onNavigate, onLoginSuccess, notice = '', noticeType = 'info' }) {
   const [formData, setFormData] = useState({
     fullName: '',
     username: '',
@@ -14,7 +15,11 @@ function RegisterPage({ onNavigate }) {
   })
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [redirectingProvider, setRedirectingProvider] = useState('')
   const [feedback, setFeedback] = useState(null)
+
+  const displayFeedback = feedback || (notice ? { type: noticeType, text: notice } : null)
 
   const handleFieldChange = (field) => (event) => {
     const value =
@@ -22,8 +27,10 @@ function RegisterPage({ onNavigate }) {
     setFormData((prev) => ({ ...prev, [field]: value }))
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
+    if (isSubmitting) return
+
     if (formData.password.length < 8) {
       setFeedback({
         type: 'error',
@@ -38,17 +45,50 @@ function RegisterPage({ onNavigate }) {
       })
       return
     }
-    setFeedback({
-      type: 'success',
-      text: 'Đăng ký thành công! Chào mừng bạn đến với Goodminton.',
-    })
+
+    setFeedback(null)
+    setIsSubmitting(true)
+
+    try {
+      const data = await registerApi({
+        name: formData.fullName.trim(),
+        username: formData.username.trim(),
+        email: formData.email.trim(),
+        gender: formData.gender,
+        password: formData.password,
+        passwordConfirmation: formData.confirmPassword,
+      })
+
+      if (onLoginSuccess) {
+        onLoginSuccess(data.user, data.token, true)
+      } else {
+        setFeedback({
+          type: 'success',
+          text: data.message || 'Đăng ký thành công! Chào mừng bạn đến với Goodminton.',
+        })
+      }
+    } catch (error) {
+      const validationErrors = error.response?.data?.errors
+      const firstValidationError = validationErrors
+        ? Object.values(validationErrors).flat()[0]
+        : null
+      setFeedback({
+        type: 'error',
+        text:
+          firstValidationError ||
+          error.response?.data?.message ||
+          'Không thể đăng ký tài khoản. Vui lòng thử lại.',
+      })
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const handleSocialRegister = (provider) => {
-    setFeedback({
-      type: 'success',
-      text: `Đang kết nối đăng ký với ${provider}...`,
-    })
+    if (redirectingProvider) return
+    setFeedback(null)
+    setRedirectingProvider(provider)
+    window.location.assign(getSocialAuthRedirectUrl(provider, 'register'))
   }
 
   return (
@@ -92,15 +132,19 @@ function RegisterPage({ onNavigate }) {
             <h1 className="auth-card__title">Đăng ký tài khoản</h1>
           </div>
 
-          {feedback && (
+          {displayFeedback && (
             <div
-              className={`auth-feedback ${feedback.type === 'error' ? 'auth-feedback--error' : ''}`}
+              className={`auth-feedback ${displayFeedback.type === 'error' ? 'auth-feedback--error' : ''}`}
               role="status"
             >
               <span className="material-symbols-outlined" aria-hidden="true">
-                {feedback.type === 'error' ? 'error' : 'check_circle'}
+                {displayFeedback.type === 'error'
+                  ? 'error'
+                  : displayFeedback.type === 'info'
+                    ? 'info'
+                    : 'check_circle'}
               </span>
-              <span>{feedback.text}</span>
+              <span>{displayFeedback.text}</span>
             </div>
           )}
 
@@ -254,8 +298,8 @@ function RegisterPage({ onNavigate }) {
               </span>
             </label>
 
-            <button type="submit" className="auth-submit-btn">
-              Đăng ký
+            <button type="submit" className="auth-submit-btn" disabled={isSubmitting}>
+              {isSubmitting ? 'Đang tạo tài khoản...' : 'Đăng ký'}
             </button>
           </form>
 
@@ -269,7 +313,8 @@ function RegisterPage({ onNavigate }) {
             <button
               type="button"
               className="auth-social-btn"
-              onClick={() => handleSocialRegister('Google')}
+              disabled={Boolean(redirectingProvider)}
+              onClick={() => handleSocialRegister('google')}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -289,18 +334,19 @@ function RegisterPage({ onNavigate }) {
                   d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
                 />
               </svg>
-              <span>Google</span>
+              <span>{redirectingProvider === 'google' ? 'Đang chuyển...' : 'Google'}</span>
             </button>
 
             <button
               type="button"
               className="auth-social-btn"
-              onClick={() => handleSocialRegister('Facebook')}
+              disabled={Boolean(redirectingProvider)}
+              onClick={() => handleSocialRegister('facebook')}
             >
               <svg viewBox="0 0 24 24" fill="#1877F2" aria-hidden="true">
                 <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
               </svg>
-              <span>Facebook</span>
+              <span>{redirectingProvider === 'facebook' ? 'Đang chuyển...' : 'Facebook'}</span>
             </button>
           </div>
 

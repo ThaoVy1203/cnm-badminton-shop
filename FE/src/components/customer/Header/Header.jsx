@@ -6,11 +6,16 @@ function Header({
   cartCount = 0,
   searchQuery = '',
   currentUser = null,
+  storeSettings = null,
   onSearchChange,
   onSearchSubmit,
   onNavigate,
+  onNavigateAdmin,
   onLogout,
 }) {
+  const storeAddress = storeSettings?.address || '48 Cao Thắng, P.Hải Châu, TP.Đà Nẵng'
+  const storeEmail = storeSettings?.email || 'goodmintonshop@gmail.com'
+  const storeHotline = storeSettings?.hotline || '19000311'
   const handleSubmit = (event) => {
     event.preventDefault()
     if (onSearchSubmit) {
@@ -33,19 +38,19 @@ function Header({
             <span className="material-symbols-outlined" aria-hidden="true">
               location_on
             </span>
-            <span>Khu vực: Tp.Đà Nẵng - Việt Nam</span>
+            <span>{storeAddress}</span>
           </span>
           <span className="utility-bar__item">
             <span className="material-symbols-outlined" aria-hidden="true">
               mail
             </span>
-            <span>Email: goodmintonshop@gmail.com</span>
+            <span>Email: {storeEmail}</span>
           </span>
           <span className="utility-bar__item">
             <span className="material-symbols-outlined" aria-hidden="true">
               call
             </span>
-            <span>Hotline: 19000311</span>
+            <span>Hotline: {storeHotline}</span>
           </span>
         </div>
       </div>
@@ -149,8 +154,11 @@ function Header({
                 {currentUser ? (
                   <div className="account-dropdown">
                     <div className="account-dropdown__user">
-                      <p className="account-dropdown__email" title={currentUser.email}>
-                        {currentUser.email}
+                      <p
+                        className="account-dropdown__email"
+                        title={currentUser.email || currentUser.username}
+                      >
+                        {currentUser.email || currentUser.username}
                       </p>
                     </div>
 
@@ -187,6 +195,25 @@ function Header({
                       </span>
                       <span>Thông báo</span>
                     </a>
+
+                    {currentUser.role === 'admin' && (
+                      <a
+                        href="#/admin"
+                        role="menuitem"
+                        className="account-dropdown__item"
+                        onClick={(event) => {
+                          event.currentTarget?.blur()
+                          if (!onNavigateAdmin) return
+                          event.preventDefault()
+                          onNavigateAdmin('dashboard')
+                        }}
+                      >
+                        <span className="material-symbols-outlined" aria-hidden="true">
+                          admin_panel_settings
+                        </span>
+                        <span>Trang quản trị</span>
+                      </a>
+                    )}
 
                     <div className="account-dropdown__divider" />
 

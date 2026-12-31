@@ -1,95 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  createAdminUserApi,
+  getAdminUsersApi,
+  updateAdminUserApi,
+  updateAdminUserStatusApi,
+} from '../../../api/adminApi'
+import { formatDateOnlyVN } from '../../../api/customerApi'
+import { formatPrice } from '../../../data/products'
 import './UserManagePage.css'
 
-const INITIAL_USERS = [
-  {
-    id: 'usr-1',
-    code: '#KH-001',
-    initials: 'MK',
-    avatarVariant: 'neutral',
-    name: 'Nguyễn Minh Khôi',
-    email: 'khoi.nguyen@gmail.com',
-    phone: '0903 456 789',
-    orders: 14,
-    spent: '24.850.000₫',
-    status: 'Hoạt động',
-    address: '128 Lê Lợi, Phường Bến Thành, Quận 1, TP. HCM',
-    joined: 'Tham gia từ: 15/03/2025 · Đăng nhập gần nhất: 24/12/2026',
-  },
-  {
-    id: 'usr-2',
-    code: '#KH-002',
-    initials: 'TH',
-    avatarVariant: 'neutral',
-    name: 'Trần Thu Hà',
-    email: 'thuha.sport@gmail.com',
-    phone: '0912 334 890',
-    orders: 9,
-    spent: '28.400.000₫',
-    status: 'Hoạt động',
-    address: '45 Nguyễn Thị Minh Khai, Quận 1, TP. HCM',
-    joined: 'Tham gia từ: 01/01/2025 · Đăng nhập gần nhất: 25/12/2026',
-  },
-  {
-    id: 'usr-3',
-    code: '#KH-003',
-    initials: 'LN',
-    avatarVariant: 'neutral',
-    name: 'Lê Hoàng Nam',
-    email: 'nam.le@yahoo.com',
-    phone: '0987 112 233',
-    orders: 5,
-    spent: '7.420.000₫',
-    status: 'Hoạt động',
-    address: '42 Nguyễn Trãi, Phường 3, Quận 5, TP. HCM',
-    joined: 'Tham gia từ: 20/06/2025 · Đăng nhập gần nhất: 22/12/2026',
-  },
-  {
-    id: 'usr-4',
-    code: '#KH-004',
-    initials: 'GH',
-    avatarVariant: 'neutral',
-    name: 'Phạm Gia Huy',
-    email: 'giahuy.bdm@gmail.com',
-    phone: '0934 789 221',
-    orders: 2,
-    spent: '6.300.000₫',
-    status: 'Hoạt động',
-    address: '210 Hai Bà Trưng, Quận 1, TP. HCM',
-    joined: 'Tham gia từ: 10/04/2025 · Đăng nhập gần nhất: 24/12/2026',
-  },
-  {
-    id: 'usr-5',
-    code: '#KH-005',
-    initials: 'LA',
-    avatarVariant: 'neutral',
-    name: 'Đỗ Lan Anh',
-    email: 'lananh.do@gmail.com',
-    phone: '0977 889 900',
-    orders: 11,
-    spent: '16.340.000₫',
-    status: 'Hoạt động',
-    address: '89 Hai Bà Trưng, Quận 1, TP. HCM',
-    joined: 'Tham gia từ: 08/02/2025 · Đăng nhập gần nhất: 23/12/2026',
-  },
-  {
-    id: 'usr-6',
-    code: '#KH-006',
-    initials: 'ĐT',
-    avatarVariant: 'error',
-    name: 'Vũ Đức Thịnh',
-    email: 'thinh.vu@outlook.com',
-    phone: '0909 334 455',
-    orders: 2,
-    spent: '1.890.000₫',
-    status: 'Tạm khóa',
-    address: '19 Cộng Hòa, Quận Tân Bình, TP. HCM',
-    joined: 'Tham gia từ: 12/09/2025 · Đăng nhập gần nhất: 10/11/2026',
-  },
-]
-
 function getInitials(name) {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return 'KH'
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
@@ -97,6 +18,30 @@ function getInitials(name) {
 
 function getAvatarVariant(status) {
   return status === 'Tạm khóa' ? 'error' : 'neutral'
+}
+
+function mapAdminUser(user) {
+  const statusLabel = user.status === 'locked' ? 'Tạm khóa' : 'Hoạt động'
+  const joinedDate = formatDateOnlyVN(user.created_at) || '—'
+  const lastLoginDate = user.last_login_at ? formatDateOnlyVN(user.last_login_at) : 'Chưa đăng nhập'
+
+  return {
+    id: String(user.id),
+    code: user.code || `#KH-${String(user.id).padStart(3, '0')}`,
+    initials: getInitials(user.name),
+    avatarVariant: getAvatarVariant(statusLabel),
+    name: user.name,
+    username: user.username || '',
+    email: user.email || '',
+    phone: user.phone || 'Chưa cập nhật',
+    rawPhone: user.phone || '',
+    orders: Number(user.orders_count ?? 0),
+    spent: formatPrice(user.total_spent ?? 0),
+    status: statusLabel,
+    address: user.default_address || 'Chưa cập nhật địa chỉ',
+    rawAddress: user.default_address || '',
+    joined: `Tham gia từ: ${joinedDate} · Đăng nhập gần nhất: ${lastLoginDate}`,
+  }
 }
 
 function parseUserSubPath(adminSubPath) {
@@ -115,8 +60,8 @@ function buildEditForm(user) {
     status: user.status || 'Hoạt động',
     name: user.name || '',
     email: user.email || '',
-    phone: user.phone || '',
-    address: user.address || '',
+    phone: user.rawPhone || '',
+    address: user.rawAddress || '',
     orders: String(user.orders ?? 0),
   }
 }
@@ -140,7 +85,16 @@ export default function UserManagePage({
   registerBackFromSubView,
   onViewUserOrders,
 }) {
-  const [users, setUsers] = useState(INITIAL_USERS)
+  const [users, setUsers] = useState([])
+  const [kpi, setKpi] = useState({
+    total_customers: 0,
+    active_customers: 0,
+    locked_customers: 0,
+    total_orders: 0,
+  })
+  const [paginationMeta, setPaginationMeta] = useState({ current_page: 1, last_page: 1, total: 0 })
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [currentPage, setCurrentPage] = useState(1)
@@ -154,7 +108,7 @@ export default function UserManagePage({
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
     toastTimerRef.current = setTimeout(() => {
       setToastMessage('')
-    }, 2600)
+    }, 2800)
   }
 
   useEffect(() => {
@@ -162,6 +116,61 @@ export default function UserManagePage({
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
     }
   }, [])
+
+  const fetchUsers = useCallback(
+    async (page = currentPage) => {
+      const statusKey =
+        statusFilter === 'Hoạt động'
+          ? 'active'
+          : statusFilter === 'Tạm khóa'
+            ? 'locked'
+            : 'all'
+      const { items, meta, kpi: apiKpi } = await getAdminUsersApi({
+        page,
+        per_page: 12,
+        search: searchQuery.trim() || undefined,
+        status: statusKey !== 'all' ? statusKey : undefined,
+      })
+      setUsers(items.map(mapAdminUser))
+      if (meta) setPaginationMeta(meta)
+      if (apiKpi) setKpi(apiKpi)
+    },
+    [currentPage, searchQuery, statusFilter],
+  )
+
+  useEffect(() => {
+    let isMounted = true
+    const statusKey =
+      statusFilter === 'Hoạt động'
+        ? 'active'
+        : statusFilter === 'Tạm khóa'
+          ? 'locked'
+          : 'all'
+    getAdminUsersApi({
+      page: currentPage,
+      per_page: 12,
+      search: searchQuery.trim() || undefined,
+      status: statusKey !== 'all' ? statusKey : undefined,
+    })
+      .then(({ items, meta, kpi: apiKpi }) => {
+        if (!isMounted) return
+        setUsers(items.map(mapAdminUser))
+        if (meta) setPaginationMeta(meta)
+        if (apiKpi) setKpi(apiKpi)
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setUsers([])
+      })
+      .finally(() => {
+        if (!isMounted) return
+        setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [currentPage, searchQuery, statusFilter])
 
   const subView = parseUserSubPath(adminSubPath)
   const activeUser = subView?.userId
@@ -173,7 +182,7 @@ export default function UserManagePage({
     (subView?.mode === 'edit' && activeUser
       ? buildEditForm(activeUser)
       : subView?.mode === 'create'
-        ? buildCreateForm(users.length + 1)
+        ? buildCreateForm((kpi.total_customers || users.length) + 1)
         : null)
 
   const navigateSubView = (nextSubPath) => {
@@ -192,7 +201,7 @@ export default function UserManagePage({
   }
 
   const openCreateView = () => {
-    setFormState(buildCreateForm(users.length + 1))
+    setFormState(buildCreateForm((kpi.total_customers || users.length) + 1))
     navigateSubView('new')
   }
 
@@ -211,102 +220,58 @@ export default function UserManagePage({
     return () => registerOpenModal?.(null)
   })
 
-  const filteredUsers = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    return users.filter((user) => {
-      const matchQuery =
-        !q ||
-        user.name.toLowerCase().includes(q) ||
-        user.email.toLowerCase().includes(q) ||
-        user.phone.replace(/\s+/g, '').includes(q.replace(/\s+/g, '')) ||
-        user.phone.toLowerCase().includes(q)
-      const matchStatus = statusFilter === 'all' || user.status === statusFilter
-      return matchQuery && matchStatus
-    })
-  }, [users, searchQuery, statusFilter])
-
-  const isFiltering = Boolean(searchQuery.trim()) || statusFilter !== 'all'
-
-  const handleToggleStatus = (user) => {
+  const handleToggleStatus = async (user) => {
     const isLocked = user.status === 'Tạm khóa'
-    const nextStatus = isLocked ? 'Hoạt động' : 'Tạm khóa'
-    setUsers((prev) =>
-      prev.map((item) =>
-        item.id === user.id
-          ? {
-              ...item,
-              status: nextStatus,
-              avatarVariant: getAvatarVariant(nextStatus),
-            }
-          : item
-      )
-    )
-    showToast(
-      isLocked
-        ? `Đã mở khóa tài khoản ${user.name}`
-        : `Đã tạm khóa tài khoản ${user.name}`
-    )
+    const nextStatusKey = isLocked ? 'active' : 'locked'
+    try {
+      const res = await updateAdminUserStatusApi(user.id, nextStatusKey)
+      await fetchUsers(currentPage)
+      showToast(res.message || (isLocked ? `Đã mở khóa tài khoản ${user.name}` : `Đã tạm khóa tài khoản ${user.name}`))
+    } catch (error) {
+      showToast(error.response?.data?.message || 'Không thể cập nhật trạng thái tài khoản.')
+    }
   }
 
-  const handleSaveForm = (event) => {
+  const handleSaveForm = async (event) => {
     event.preventDefault()
-    if (!resolvedFormState || !subView) return
+    if (!resolvedFormState || !subView || isSaving) return
 
     const cleanName = resolvedFormState.name.trim()
     const cleanEmail = resolvedFormState.email.trim()
     const cleanPhone = resolvedFormState.phone.trim()
-    if (!cleanName || !cleanEmail || !cleanPhone) return
+    if (!cleanName || !cleanEmail) return
 
-    const cleanCode =
-      resolvedFormState.code.trim() || `#KH-${String(users.length + 1).padStart(3, '0')}`
-    const cleanAddress = resolvedFormState.address.trim() || 'Chưa cập nhật địa chỉ'
-    const nextStatus = resolvedFormState.status || 'Hoạt động'
+    setIsSaving(true)
+    try {
+      const payload = {
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone || null,
+        default_address: resolvedFormState.address.trim() || null,
+        status: resolvedFormState.status === 'Tạm khóa' ? 'locked' : 'active',
+      }
 
-    if (subView.mode === 'edit' && activeUser) {
-      setUsers((prev) =>
-        prev.map((item) =>
-          item.id === activeUser.id
-            ? {
-                ...item,
-                code: cleanCode,
-                name: cleanName,
-                email: cleanEmail,
-                phone: cleanPhone,
-                address: cleanAddress,
-                status: nextStatus,
-                initials: getInitials(cleanName),
-                avatarVariant: getAvatarVariant(nextStatus),
-              }
-            : item
-        )
-      )
+      const res =
+        subView.mode === 'edit' && activeUser
+          ? await updateAdminUserApi(activeUser.id, payload)
+          : await createAdminUserApi(payload)
+
+      await fetchUsers(currentPage)
       closeSubView()
-      showToast(`Đã lưu thay đổi khách hàng: ${cleanName}`)
-      return
+      showToast(res.message || `Đã lưu thông tin khách hàng: ${cleanName}`)
+    } catch (error) {
+      const validationErrors = error.response?.data?.errors
+      const firstError = validationErrors ? Object.values(validationErrors).flat()[0] : null
+      showToast(firstError || error.response?.data?.message || 'Không thể lưu thông tin khách hàng.')
+    } finally {
+      setIsSaving(false)
     }
-
-    const newUser = {
-      id: `usr-${Date.now()}`,
-      code: cleanCode,
-      initials: getInitials(cleanName),
-      avatarVariant: getAvatarVariant(nextStatus),
-      name: cleanName,
-      email: cleanEmail,
-      phone: cleanPhone,
-      orders: 0,
-      spent: '0₫',
-      status: nextStatus,
-      address: cleanAddress,
-      joined: 'Tham gia từ: 25/12/2026 · Chưa đăng nhập',
-    }
-    setUsers((prev) => [newUser, ...prev])
-    closeSubView()
-    showToast(`Đã thêm khách hàng mới: ${cleanName}`)
   }
 
   const handleResetFilters = () => {
     setSearchQuery('')
     setStatusFilter('all')
+    setCurrentPage(1)
   }
 
   if (subView?.mode === 'detail' && activeUser) {
@@ -354,7 +319,7 @@ export default function UserManagePage({
             <div className="user-form-grid-2">
               <div className="user-field">
                 <span className="user-field__label">Email</span>
-                <div className="user-field__static">{activeUser.email}</div>
+                <div className="user-field__static">{activeUser.email || 'Chưa có email'}</div>
               </div>
 
               <div className="user-field">
@@ -378,43 +343,32 @@ export default function UserManagePage({
             <div>
               <h2 className="user-card__title">Hồ sơ khách hàng</h2>
               <p className="user-card__subtitle">
-                Ảnh đại diện viết tắt và thời gian tham gia hệ thống
+                Lịch sử tham gia và tóm tắt đơn hàng của khách hàng
               </p>
             </div>
           </div>
 
-          <div className="user-profile-dashed">
-            <span className="user-profile-dashed__avatar" aria-hidden="true">
-              {activeUser.initials}
-            </span>
-            <div>
-              <p className="user-profile-dashed__name">{activeUser.name}</p>
-              <p className="user-profile-dashed__meta">{activeUser.joined}</p>
+          <div className="user-inner-box">
+            <div className="user-profile-row">
+              <span className="user-profile-avatar" aria-hidden="true">
+                {activeUser.initials}
+              </span>
+              <div>
+                <p className="user-profile-name-lg">{activeUser.name}</p>
+                <p className="user-profile-joined">{activeUser.joined}</p>
+              </div>
             </div>
-          </div>
-        </section>
 
-        <section className="user-card" aria-label="Hoạt động mua hàng và chi tiêu">
-          <div className="user-card__header">
-            <span className="user-card__icon" aria-hidden="true">
-              <span className="material-symbols-outlined">analytics</span>
-            </span>
-            <div>
-              <h2 className="user-card__title">Hoạt động mua hàng &amp; chi tiêu</h2>
-              <p className="user-card__subtitle">
-                Thống kê đơn hàng đã đặt và tổng chi tiêu
-              </p>
-            </div>
-          </div>
+            <div className="user-form-grid-2">
+              <div className="user-field">
+                <span className="user-field__label">Tổng đơn hàng</span>
+                <div className="user-field__static is-mono">{activeUser.orders} đơn</div>
+              </div>
 
-          <div className="user-form-grid-2">
-            <div className="user-field">
-              <span className="user-field__label">Số đơn hàng</span>
-              <div className="user-field__static is-stat">{activeUser.orders} đơn</div>
-            </div>
-            <div className="user-field">
-              <span className="user-field__label">Tổng chi tiêu</span>
-              <div className="user-field__static is-spent">{activeUser.spent}</div>
+              <div className="user-field">
+                <span className="user-field__label">Tổng chi tiêu</span>
+                <div className="user-field__static is-spent">{activeUser.spent}</div>
+              </div>
             </div>
           </div>
 
@@ -427,7 +381,7 @@ export default function UserManagePage({
               <span className="material-symbols-outlined" aria-hidden="true">
                 receipt_long
               </span>
-              <span>Xem lịch sử đơn hàng của khách</span>
+              <span>Xem lịch sử đơn hàng của khách hàng</span>
             </button>
           </div>
         </section>
@@ -440,6 +394,7 @@ export default function UserManagePage({
           >
             Quay lại
           </button>
+
           <a
             href={`#/admin/users/${activeUser.id}/edit`}
             onClick={(event) => {
@@ -454,12 +409,6 @@ export default function UserManagePage({
             <span>Chỉnh sửa khách hàng</span>
           </a>
         </div>
-
-        {toastMessage && (
-          <div role="status" aria-live="polite" className="user-toast">
-            {toastMessage}
-          </div>
-        )}
       </div>
     )
   }
@@ -479,8 +428,8 @@ export default function UserManagePage({
               <h2 className="user-card__title">Thông tin cơ bản</h2>
               <p className="user-card__subtitle">
                 {isCreateMode
-                  ? 'Nhập họ tên, thông tin liên hệ và địa chỉ giao hàng'
-                  : 'Cập nhật họ tên, thông tin liên hệ và địa chỉ giao hàng'}
+                  ? 'Nhập họ tên, email, số điện thoại và địa chỉ khách hàng mới'
+                  : 'Cập nhật họ tên, email, số điện thoại và trạng thái tài khoản'}
               </p>
             </div>
           </div>
@@ -488,23 +437,17 @@ export default function UserManagePage({
           <div className="user-inner-box">
             <div className="user-form-grid-2">
               <label className="user-field">
-                <span className="user-field__label">Mã khách hàng *</span>
+                <span className="user-field__label">Mã khách hàng</span>
                 <input
                   type="text"
                   value={resolvedFormState.code}
-                  readOnly={!isCreateMode}
-                  onChange={(event) =>
-                    setFormState((prev) => ({
-                      ...(prev ?? resolvedFormState),
-                      code: event.target.value,
-                    }))
-                  }
+                  readOnly
                   className="user-field__input is-mono"
                 />
               </label>
 
               <label className="user-field">
-                <span className="user-field__label">Trạng thái tài khoản *</span>
+                <span className="user-field__label">Trạng thái *</span>
                 <select
                   value={resolvedFormState.status}
                   onChange={(event) =>
@@ -533,7 +476,7 @@ export default function UserManagePage({
                     name: event.target.value,
                   }))
                 }
-                placeholder="VD: Nguyễn Minh Khôi"
+                placeholder="VD: Nguyễn Minh Tuấn"
                 className="user-field__input"
               />
             </label>
@@ -557,10 +500,9 @@ export default function UserManagePage({
               </label>
 
               <label className="user-field">
-                <span className="user-field__label">Số điện thoại *</span>
+                <span className="user-field__label">Số điện thoại</span>
                 <input
                   type="tel"
-                  required
                   value={resolvedFormState.phone}
                   onChange={(event) =>
                     setFormState((prev) => ({
@@ -625,16 +567,27 @@ export default function UserManagePage({
           >
             Hủy
           </button>
-          <button type="submit" className="user-subpage-btn is-primary">
+          <button type="submit" className="user-subpage-btn is-primary" disabled={isSaving}>
             <span className="material-symbols-outlined" aria-hidden="true">
               save
             </span>
-            <span>{isCreateMode ? 'Thêm khách hàng' : 'Lưu khách hàng'}</span>
+            <span>
+              {isSaving ? 'Đang lưu...' : isCreateMode ? 'Thêm khách hàng' : 'Lưu khách hàng'}
+            </span>
           </button>
         </div>
+
+        {toastMessage && (
+          <div role="status" aria-live="polite" className="user-toast">
+            {toastMessage}
+          </div>
+        )}
       </form>
     )
   }
+
+  const lastPage = Math.max(1, Number(paginationMeta.last_page ?? 1))
+  const pageNumbers = Array.from({ length: lastPage }, (_, index) => index + 1)
 
   return (
     <div className="user-manage-page">
@@ -642,8 +595,8 @@ export default function UserManagePage({
         <article className="user-kpi-card">
           <div className="user-kpi-text">
             <p className="user-kpi-label">Tổng khách hàng</p>
-            <p className="user-kpi-value">1.284</p>
-            <p className="user-kpi-note is-primary">+68 khách hàng mới</p>
+            <p className="user-kpi-value">{(kpi.total_customers ?? users.length).toLocaleString('vi-VN')}</p>
+            <p className="user-kpi-note is-primary">Tài khoản đăng ký</p>
           </div>
           <span className="user-kpi-icon is-primary-container" aria-hidden="true">
             <span className="material-symbols-outlined">group</span>
@@ -653,7 +606,7 @@ export default function UserManagePage({
         <article className="user-kpi-card">
           <div className="user-kpi-text">
             <p className="user-kpi-label">Đang hoạt động</p>
-            <p className="user-kpi-value">1.270</p>
+            <p className="user-kpi-value">{(kpi.active_customers ?? 0).toLocaleString('vi-VN')}</p>
             <p className="user-kpi-note">Tài khoản mua sắm</p>
           </div>
           <span className="user-kpi-icon is-neutral-green" aria-hidden="true">
@@ -664,8 +617,8 @@ export default function UserManagePage({
         <article className="user-kpi-card">
           <div className="user-kpi-text">
             <p className="user-kpi-label">Tổng đơn hàng</p>
-            <p className="user-kpi-value">184</p>
-            <p className="user-kpi-note">Trong tháng 12</p>
+            <p className="user-kpi-value">{(kpi.total_orders ?? 0).toLocaleString('vi-VN')}</p>
+            <p className="user-kpi-note">Trên toàn hệ thống</p>
           </div>
           <span className="user-kpi-icon is-neutral-green" aria-hidden="true">
             <span className="material-symbols-outlined">receipt_long</span>
@@ -675,7 +628,7 @@ export default function UserManagePage({
         <article className="user-kpi-card">
           <div className="user-kpi-text">
             <p className="user-kpi-label">Tài khoản tạm khóa</p>
-            <p className="user-kpi-value is-error">14</p>
+            <p className="user-kpi-value is-error">{(kpi.locked_customers ?? 0).toLocaleString('vi-VN')}</p>
             <p className="user-kpi-note is-error">Cần rà soát</p>
           </div>
           <span className="user-kpi-icon is-error" aria-hidden="true">
@@ -692,7 +645,10 @@ export default function UserManagePage({
           <input
             type="search"
             value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
+            onChange={(event) => {
+              setSearchQuery(event.target.value)
+              setCurrentPage(1)
+            }}
             placeholder="Tìm theo họ tên, email hoặc số điện thoại..."
             aria-label="Tìm theo họ tên, email hoặc số điện thoại"
             className="user-search-input"
@@ -701,7 +657,10 @@ export default function UserManagePage({
 
         <select
           value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
+          onChange={(event) => {
+            setStatusFilter(event.target.value)
+            setCurrentPage(1)
+          }}
           aria-label="Lọc theo trạng thái"
           className="user-filter-select"
         >
@@ -738,14 +697,20 @@ export default function UserManagePage({
               </tr>
             </thead>
             <tbody>
-              {filteredUsers.length === 0 ? (
+              {isLoading ? (
+                <tr>
+                  <td colSpan={6} className="user-empty-cell">
+                    Đang tải danh sách khách hàng...
+                  </td>
+                </tr>
+              ) : users.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="user-empty-cell">
                     Không tìm thấy khách hàng phù hợp với bộ lọc hiện tại.
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((user) => {
+                users.map((user) => {
                   const isLocked = user.status === 'Tạm khóa'
                   return (
                     <tr key={user.id}>
@@ -759,7 +724,9 @@ export default function UserManagePage({
                           </span>
                           <div className="user-profile-meta">
                             <span className="user-profile-name">{user.name}</span>
-                            <span className="user-profile-email">{user.email}</span>
+                            <span className="user-profile-email">
+                              {user.email || 'Chưa có email'}
+                            </span>
                           </div>
                         </div>
                       </td>
@@ -835,15 +802,14 @@ export default function UserManagePage({
 
         <div className="user-table-footer">
           <p className="user-count-text">
-            {isFiltering
-              ? `Hiển thị ${filteredUsers.length} khách hàng phù hợp`
-              : `Hiển thị 1–${users.length} trên 1.284 khách hàng`}
+            Hiển thị {users.length} trên {paginationMeta.total ?? kpi.total_customers ?? users.length} khách hàng
           </p>
 
           <div className="user-pagination" role="navigation" aria-label="Phân trang khách hàng">
             <button
               type="button"
               aria-label="Trang trước"
+              disabled={currentPage <= 1}
               onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
               className="user-page-btn"
             >
@@ -851,7 +817,7 @@ export default function UserManagePage({
                 chevron_left
               </span>
             </button>
-            {[1, 2, 3].map((page) => (
+            {pageNumbers.map((page) => (
               <button
                 key={page}
                 type="button"
@@ -864,7 +830,8 @@ export default function UserManagePage({
             <button
               type="button"
               aria-label="Trang sau"
-              onClick={() => setCurrentPage((page) => Math.min(3, page + 1))}
+              disabled={currentPage >= lastPage}
+              onClick={() => setCurrentPage((page) => Math.min(lastPage, page + 1))}
               className="user-page-btn"
             >
               <span className="material-symbols-outlined" aria-hidden="true">

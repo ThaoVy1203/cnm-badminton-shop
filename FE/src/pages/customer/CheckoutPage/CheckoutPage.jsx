@@ -1,47 +1,93 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatPrice } from '../../../data/products'
+import { mapCartItemFromApi, previewBuyNowApi } from '../../../api/customerApi'
 import './CheckoutPage.css'
 
-function CheckoutPage({
+function DirectCheckout({ query, ...props }) {
+  const [quote, setQuote] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    const params = new URLSearchParams(query)
+    const item = {
+      product_variant_id: Number(params.get('variant')),
+      quantity: Number(params.get('quantity')),
+    }
+    previewBuyNowApi(item).then((data) => {
+      if (active) setQuote({ ...data, item })
+    }).catch(() => {
+      if (active) setError('Không thể mua sản phẩm với phân loại hoặc số lượng này. Vui lòng chọn lại.')
+    })
+    return () => { active = false }
+  }, [query])
+
+  if (!quote) return (
+    <section className="checkout-section container" role="status">
+      <p>{error || 'Đang kiểm tra sản phẩm…'}</p>
+      {error && <a href="#/products">Quay lại danh sách sản phẩm</a>}
+    </section>
+  )
+
+  return <CheckoutForm
+    {...props}
+    cartItems={quote.items.map(mapCartItemFromApi)}
+    totalQty={quote.summary.total_qty}
+    subtotal={quote.summary.subtotal}
+    shipping={quote.summary.shipping_fee}
+    discount={quote.summary.discount}
+    total={quote.summary.total}
+    onPlaceOrder={(form, method) => props.onPlaceOrder(form, method, quote)}
+  />
+}
+
+function CheckoutPage({ query, ...props }) {
+  return query == null ? <CheckoutForm {...props} /> : <DirectCheckout key={query} query={query} {...props} />
+}
+
+function CheckoutForm({
+  saving,
   cartItems,
   subtotal,
   shipping,
   discount,
   total,
   totalQty,
+  currentUser = null,
+  addresses = [],
   onPlaceOrder,
   onNavigate,
 }) {
-  const [formData, setFormData] = useState({
-    name: 'Nguyễn Minh Tuấn',
-    phone: '0905 123 456',
-    email: 'minhtuan@gmail.com',
-    address: '120 Nguyễn Văn Linh, P.Nam Dương, Q.Hải Châu, TP.Đà Nẵng',
-    note: '',
-  })
+  const defaultAddress = addresses.find((addr) => addr.isDefault) || addresses[0] || null
+  const [formOverrides, setFormOverrides] = useState({})
+  const formData = {
+    name: formOverrides.name ?? defaultAddress?.recipient ?? currentUser?.fullName ?? '',
+    phone: formOverrides.phone ?? defaultAddress?.phone ?? currentUser?.phone ?? '',
+    email: formOverrides.email ?? currentUser?.email ?? '',
+    address: formOverrides.address ?? defaultAddress?.detail ?? '',
+    note: formOverrides.note ?? '',
+  }
   const [paymentMethod, setPaymentMethod] = useState('cod')
   const [orderSubmitted, setOrderSubmitted] = useState(null)
   const successRef = useRef(null)
 
   const handleFieldChange = (field) => (event) => {
-    setFormData((prev) => ({ ...prev, [field]: event.target.value }))
+    setFormOverrides((prev) => ({ ...prev, [field]: event.target.value }))
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    if (cartItems.length === 0 && !orderSubmitted) return
-
-    const orderCode = 'GM-20261225'
+    if (!cartItems.length || orderSubmitted || saving) return
+    const order = await onPlaceOrder(formData, paymentMethod)
+    if (!order) return
     setOrderSubmitted({
-      code: orderCode,
+      code: order.id,
       items: cartItems,
-      subtotal,
-      shipping,
-      discount,
-      total,
+      subtotal: order.subtotal,
+      shipping: order.shippingFee,
+      discount: order.discountAmount,
+      total: order.total,
       totalQty,
     })
-    onPlaceOrder?.(orderCode)
 
     requestAnimationFrame(() => {
       successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -76,14 +122,14 @@ function CheckoutPage({
               </div>
             </div>
             <a
-              href="#/home"
+              href="#/orders"
               className="checkout-success__btn"
               onClick={(event) => {
                 event.preventDefault()
-                onNavigate?.('home')
+                onNavigate?.('orders')
               }}
             >
-              Về trang chủ
+              Xem đơn hàng
             </a>
           </div>
         )}
@@ -197,13 +243,14 @@ function CheckoutPage({
                     type="radio"
                     name="payment-method"
                     value="stripe"
+                    disabled
                     checked={paymentMethod === 'stripe'}
                     onChange={() => setPaymentMethod('stripe')}
                   />
                   <div>
                     <p className="payment-option__title">Thẻ quốc tế (Visa / Mastercard)</p>
                     <p className="payment-option__desc">
-                      Thanh toán trực tuyến bảo mật qua cổng Stripe.
+                      Stripe chưa khả dụng. Vui lòng chọn COD.
                     </p>
                   </div>
                 </label>
@@ -268,9 +315,9 @@ function CheckoutPage({
             <button
               type="submit"
               className="checkout-submit-btn"
-              disabled={cartItems.length === 0 || Boolean(orderSubmitted)}
+              disabled={saving || cartItems.length === 0 || Boolean(orderSubmitted)}
             >
-              {orderSubmitted ? 'Đã đặt hàng' : 'Đặt hàng ngay'}
+              {saving ? 'Đang xử lý…' : orderSubmitted ? 'Đã đặt hàng' : 'Đặt hàng ngay'}
             </button>
 
             <a

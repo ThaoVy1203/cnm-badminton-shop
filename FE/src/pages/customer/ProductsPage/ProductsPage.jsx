@@ -1,13 +1,20 @@
-import { useMemo, useState } from 'react'
-import ProductCard from '../../../components/customer/ProductCard/ProductCard'
-import { categoryFilters } from '../../../data/categories'
+import { useEffect, useMemo, useState } from 'react'
 import {
-  brandOptions,
-  priceRangeOptions,
-  products,
-  sortOptions,
-} from '../../../data/products'
+  getBrandsApi,
+  getCategoriesApi,
+  getProductsApi,
+  mapProductFromApi,
+} from '../../../api/catalogApi'
+import ProductCard from '../../../components/customer/ProductCard/ProductCard'
+import { priceRangeOptions, sortOptions } from '../../../data/products'
 import './ProductsPage.css'
+
+const SORT_MAP = {
+  featured: 'featured',
+  'price-asc': 'price_asc',
+  'price-desc': 'price_desc',
+  rating: 'rating',
+}
 
 function ProductsPage({
   activeCategory = 'all',
@@ -17,17 +24,104 @@ function ProductsPage({
   onAddToCart,
   onViewDetail,
 }) {
+  const [categories, setCategories] = useState([])
+  const [brands, setBrands] = useState([])
   const [selectedBrands, setSelectedBrands] = useState([])
   const [priceRange, setPriceRange] = useState('all')
   const [saleOnly, setSaleOnly] = useState(false)
-  const [newOnly, setNewOnly] = useState(false)
   const [sortBy, setSortBy] = useState('featured')
+  const [productsState, setProductsState] = useState({
+    key: '',
+    items: [],
+    error: '',
+  })
 
-  const handleToggleBrand = (brandValue) => {
+  useEffect(() => {
+    let isMounted = true
+    Promise.all([getCategoriesApi(), getBrandsApi()])
+      .then(([catList, brandList]) => {
+        if (!isMounted) return
+        setCategories(catList)
+        setBrands(brandList)
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setCategories([])
+        setBrands([])
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  const categoryFilters = useMemo(
+    () => [
+      { id: 'all', label: 'Tất cả' },
+      ...categories.map((cat) => ({ id: cat.slug, label: cat.name })),
+    ],
+    [categories],
+  )
+
+  const trimmedSearch = searchQuery.trim()
+  const brandKey = selectedBrands.join(',')
+  const requestKey = `${activeCategory}::${brandKey}::${priceRange}::${saleOnly}::${sortBy}::${trimmedSearch}`
+  const isLoading = productsState.key !== requestKey
+
+  useEffect(() => {
+    let isMounted = true
+    const params = {
+      sort: SORT_MAP[sortBy] || 'featured',
+    }
+    if (activeCategory && activeCategory !== 'all') {
+      params.category = activeCategory
+    }
+    if (brandKey) {
+      params.brand = brandKey
+    }
+    if (priceRange === 'under-1m') {
+      params.max_price = 999999
+    } else if (priceRange === '1m-3m') {
+      params.min_price = 1000000
+      params.max_price = 3000000
+    } else if (priceRange === 'over-3m') {
+      params.min_price = 3000001
+    }
+    if (saleOnly) {
+      params.sale_only = 1
+    }
+    if (trimmedSearch) {
+      params.search = trimmedSearch
+    }
+
+    getProductsApi(params)
+      .then(({ items }) => {
+        if (!isMounted) return
+        setProductsState({
+          key: requestKey,
+          items: items.map(mapProductFromApi),
+          error: '',
+        })
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setProductsState({
+          key: requestKey,
+          items: [],
+          error: 'Không thể tải danh sách sản phẩm. Vui lòng thử lại.',
+        })
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [activeCategory, brandKey, priceRange, saleOnly, sortBy, trimmedSearch, requestKey])
+
+  const handleToggleBrand = (brandSlug) => {
     setSelectedBrands((prev) =>
-      prev.includes(brandValue)
-        ? prev.filter((item) => item !== brandValue)
-        : [...prev, brandValue],
+      prev.includes(brandSlug)
+        ? prev.filter((item) => item !== brandSlug)
+        : [...prev, brandSlug],
     )
   }
 
@@ -36,50 +130,11 @@ function ProductsPage({
     setSelectedBrands([])
     setPriceRange('all')
     setSaleOnly(false)
-    setNewOnly(false)
     setSortBy('featured')
     onClearSearch?.()
   }
 
-  const visibleProducts = useMemo(() => {
-    const keyword = searchQuery.trim().toLowerCase()
-
-    const filtered = products.filter((product) => {
-      const matchesCategory =
-        activeCategory === 'all' || product.category === activeCategory
-      const matchesBrand =
-        selectedBrands.length === 0 || selectedBrands.includes(product.brand)
-      const matchesPrice =
-        priceRange === 'all' ||
-        (priceRange === 'under-1m' && product.price < 1000000) ||
-        (priceRange === '1m-3m' &&
-          product.price >= 1000000 &&
-          product.price <= 3000000) ||
-        (priceRange === 'over-3m' && product.price > 3000000)
-      const matchesSale = !saleOnly || product.isSale
-      const matchesNew = !newOnly || product.isNew
-      const matchesSearch =
-        !keyword ||
-        product.name.toLowerCase().includes(keyword) ||
-        product.brand.toLowerCase().includes(keyword)
-
-      return (
-        matchesCategory &&
-        matchesBrand &&
-        matchesPrice &&
-        matchesSale &&
-        matchesNew &&
-        matchesSearch
-      )
-    })
-
-    return [...filtered].sort((a, b) => {
-      if (sortBy === 'price-asc') return a.price - b.price
-      if (sortBy === 'price-desc') return b.price - a.price
-      if (sortBy === 'rating') return b.rating - a.rating
-      return a.id - b.id
-    })
-  }, [activeCategory, selectedBrands, priceRange, saleOnly, newOnly, sortBy, searchQuery])
+  const visibleProducts = productsState.items
 
   return (
     <>
@@ -131,14 +186,14 @@ function ProductsPage({
             {/* Brand Filter */}
             <fieldset className="prod-fieldset">
               <legend className="prod-fieldset__legend">Thương hiệu</legend>
-              {brandOptions.map((brand) => (
-                <label key={brand.value} className="prod-option">
+              {brands.map((brand) => (
+                <label key={brand.id} className="prod-option">
                   <input
                     type="checkbox"
-                    checked={selectedBrands.includes(brand.value)}
-                    onChange={() => handleToggleBrand(brand.value)}
+                    checked={selectedBrands.includes(brand.slug)}
+                    onChange={() => handleToggleBrand(brand.slug)}
                   />
-                  <span>{brand.label}</span>
+                  <span>{brand.name}</span>
                 </label>
               ))}
             </fieldset>
@@ -171,14 +226,6 @@ function ProductsPage({
                 />
                 <span>Đang giảm giá</span>
               </label>
-              <label className="prod-option">
-                <input
-                  type="checkbox"
-                  checked={newOnly}
-                  onChange={(event) => setNewOnly(event.target.checked)}
-                />
-                <span>Hàng mới về</span>
-              </label>
             </fieldset>
           </aside>
 
@@ -209,7 +256,15 @@ function ProductsPage({
               </div>
             </div>
 
-            {visibleProducts.length > 0 ? (
+            {isLoading ? (
+              <div className="prod-empty">
+                <p className="prod-empty__desc">Đang tải danh sách sản phẩm...</p>
+              </div>
+            ) : productsState.error ? (
+              <div className="prod-empty">
+                <p className="prod-empty__desc">{productsState.error}</p>
+              </div>
+            ) : visibleProducts.length > 0 ? (
               <div className="prod-grid">
                 {visibleProducts.map((product) => (
                   <ProductCard

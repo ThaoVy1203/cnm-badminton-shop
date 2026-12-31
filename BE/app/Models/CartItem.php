@@ -22,6 +22,7 @@ class CartItem extends Model
     {
         return [
             'quantity' => 'integer',
+            'is_selected' => 'boolean',
         ];
     }
 

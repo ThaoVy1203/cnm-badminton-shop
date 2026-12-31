@@ -85,6 +85,72 @@ docker compose exec backend php artisan migrate --seed
 
 ---
 
+## Cấu hình Đăng nhập Google & Facebook (OAuth 2.0)
+
+Các biến môi trường mẫu đã được khai báo trong `BE/.env.example`. Để test đăng nhập thật trên máy local, tạo ứng dụng OAuth và điền vào `BE/.env` (tuyệt đối không commit `BE/.env`):
+
+```dotenv
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+GOOGLE_REDIRECT_URI="http://localhost:8000/api/auth/google/callback"
+
+FACEBOOK_CLIENT_ID=...
+FACEBOOK_CLIENT_SECRET=...
+FACEBOOK_REDIRECT_URI="http://localhost:8000/api/auth/facebook/callback"
+```
+
+### 1. Tạo credentials trên Google Cloud Console
+
+1. Truy cập [Google Cloud Console](https://console.cloud.google.com/) và chọn hoặc tạo Project mới (vd: `Goodminton Shop`).
+2. Vào **Google Auth Platform** (hoặc **APIs & Services → OAuth consent screen**):
+   - Chọn **External**, điền tên ứng dụng (`Goodminton`), email hỗ trợ và email liên hệ developer.
+   - Ở mục **Audience**, mặc định ứng dụng đang ở trạng thái **Testing** (chỉ các Gmail thêm trong *Test users* mới đăng nhập được). Để **mọi tài khoản Google** đều đăng nhập được, bấm **Publish App** để chuyển trạng thái từ *Testing* sang **In production**.
+3. Vào **Clients** (hoặc **APIs & Services → Credentials → Create Credentials → OAuth client ID**):
+   - Application type: **Web application**.
+   - **Authorized JavaScript origins:** `http://localhost:5173` và `http://localhost:8000`.
+   - **Authorized redirect URIs:** `http://localhost:8000/api/auth/google/callback`.
+4. Copy **Client ID** và **Client Secret** dán vào `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` trong `BE/.env`.
+
+### 2. Tạo credentials trên Meta for Developers (Facebook)
+
+1. Truy cập [Meta for Developers](https://developers.facebook.com/) → **My Apps → Create App**.
+2. Chọn Use case **Authenticate and request data from users with Facebook Login** (hoặc loại ứng dụng hỗ trợ **Facebook Login**), đặt tên app (vd: `Goodminton Local`).
+3. Vào **Facebook Login → Settings** (hoặc **Use cases → Authentication and account creation → Customize**):
+   - Bật **Client OAuth login** và **Web OAuth login**.
+   - **Valid OAuth Redirect URIs:** `http://localhost:8000/api/auth/facebook/callback`.
+   - Đảm bảo quyền `email` và `public_profile` được bật.
+4. Vào **App Settings → Basic**:
+   - **App Domains:** `localhost`.
+   - Copy **App ID** và **App Secret** dán vào `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET` trong `BE/.env`.
+5. Để cho phép nhiều tài khoản Facebook đăng nhập:
+   - **Khi dev local (chế độ Development):** chỉ Admin/Developer/Tester mới đăng nhập được; cần thêm tài khoản Facebook khác vào **App roles → Roles → Testers** (người được mời phải vào Meta Developers xác nhận lời mời).
+   - **Khi mở cho mọi tài khoản Facebook (chế độ Live):** vào **Use cases → Authentication and account creation → Customize → Permissions**, bật đủ `public_profile` và `email` (nhấn **Increase Access** nếu có). Sau đó điền **Privacy Policy URL** (`https://<domain>/privacy-policy`), **User Data Deletion Instructions URL** (`https://<domain>/data-deletion`), **App Icon** & **Category** trong *App Settings → Basic*, rồi bật công tắc **App Mode → Live**. Nếu Live mode chưa được bật quyền `email`, đặt `FACEBOOK_SCOPES=public_profile` trong `BE/.env` (backend đã hỗ trợ tài khoản Facebook không trả về email).
+
+> Sau khi cập nhật `BE/.env`, xóa cache cấu hình nếu có:
+> ```bash
+> docker compose exec backend php artisan config:clear
+> ```
+
+---
+
+## Cấu hình gửi Email thật (SMTP / Mailtrap)
+
+Mặc định trong `BE/.env.example`, `MAIL_MAILER=log` nên email chiến dịch từ Admin sẽ được ghi vào file `BE/storage/logs/laravel.log` để dev an toàn. Để gửi email thật (ví dụ qua **Mailtrap** hoặc **Gmail App Password**), cập nhật các biến sau trong file `BE/.env` local (tuyệt đối không commit `BE/.env`):
+
+```dotenv
+MAIL_MAILER=smtp
+MAIL_HOST=sandbox.smtp.mailtrap.io
+MAIL_PORT=2525
+MAIL_USERNAME=<your_smtp_username>
+MAIL_PASSWORD=<your_smtp_password>
+MAIL_FROM_ADDRESS="goodmintonshop@gmail.com"
+MAIL_FROM_NAME="Goodminton Store"
+```
+
+Sau khi lưu `BE/.env`, chạy `docker compose exec backend php artisan config:clear` để áp dụng.
+
+---
+
 ## Kết nối PostgreSQL bằng DBeaver
 
 Tạo connection mới chọn **PostgreSQL** với thông tin mặc định:

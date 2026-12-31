@@ -459,6 +459,14 @@
   font-weight: 500;
 }
 
+.address-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .address-card__default-btn {
   flex-shrink: 0;
   align-self: flex-start;
@@ -475,6 +483,14 @@
 
 .address-card__default-btn:hover {
   border-color: var(--color-primary);
+}
+
+.address-card__delete-btn {
+  color: var(--color-error);
+}
+
+.address-card__delete-btn:hover {
+  border-color: var(--color-error);
 }
 
 /* Responsive */

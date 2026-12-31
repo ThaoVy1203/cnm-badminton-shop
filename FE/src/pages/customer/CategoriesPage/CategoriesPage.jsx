@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { categoryFilters, categoryGroups } from '../../../data/categories'
+import { useEffect, useMemo, useState } from 'react'
+import { getCategoriesApi } from '../../../api/catalogApi'
 import './CategoriesPage.css'
 
 function CategoriesPage({
@@ -9,21 +9,59 @@ function CategoriesPage({
   onOpenChat,
 }) {
   const [activeFilter, setActiveFilter] = useState('all')
+  const [categoryGroups, setCategoryGroups] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [errorMessage, setErrorMessage] = useState('')
+
+  useEffect(() => {
+    let isMounted = true
+    getCategoriesApi()
+      .then((list) => {
+        if (!isMounted) return
+        setCategoryGroups(list)
+        setErrorMessage('')
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setCategoryGroups([])
+        setErrorMessage('Không thể tải danh mục sản phẩm. Vui lòng thử lại.')
+      })
+      .finally(() => {
+        if (!isMounted) return
+        setIsLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  const categoryFilters = useMemo(
+    () => [
+      { id: 'all', label: 'Tất cả' },
+      ...categoryGroups.map((group) => ({ id: group.slug, label: group.name })),
+    ],
+    [categoryGroups],
+  )
 
   const filteredCategories = useMemo(() => {
     const keyword = searchQuery.trim().toLowerCase()
 
     return categoryGroups.filter((group) => {
-      const matchesFilter = activeFilter === 'all' || group.id === activeFilter
+      const matchesFilter = activeFilter === 'all' || group.slug === activeFilter
+      const subText = (group.subcategories || [])
+        .map((sub) => sub.name)
+        .join(' ')
+        .toLowerCase()
       const matchesSearch =
         !keyword ||
-        group.searchTerms.toLowerCase().includes(keyword) ||
         group.name.toLowerCase().includes(keyword) ||
-        group.description.toLowerCase().includes(keyword)
+        (group.description || '').toLowerCase().includes(keyword) ||
+        subText.includes(keyword)
 
       return matchesFilter && matchesSearch
     })
-  }, [activeFilter, searchQuery])
+  }, [categoryGroups, activeFilter, searchQuery])
 
   const handleResetFilters = () => {
     setActiveFilter('all')
@@ -64,7 +102,15 @@ function CategoriesPage({
       {/* Categories Grid */}
       <section className="cat-section">
         <div className="container">
-          {filteredCategories.length > 0 ? (
+          {isLoading ? (
+            <div className="cat-empty">
+              <p className="cat-empty__desc">Đang tải danh mục sản phẩm...</p>
+            </div>
+          ) : errorMessage ? (
+            <div className="cat-empty">
+              <p className="cat-empty__desc">{errorMessage}</p>
+            </div>
+          ) : filteredCategories.length > 0 ? (
             <div className="cat-grid">
               {filteredCategories.map((group) => (
                 <article key={group.id} className="cat-group-card">
@@ -72,23 +118,23 @@ function CategoriesPage({
                     <div className="cat-group-card__top">
                       <h2 className="cat-group-card__title">{group.name}</h2>
                       <span className="cat-group-card__count tabular-nums">
-                        {group.subcategories.length} nhóm
+                        {(group.subcategories || []).length} nhóm
                       </span>
                     </div>
                     <p className="cat-group-card__desc">{group.description}</p>
 
                     <div className="cat-group-card__tags">
-                      {group.subcategories.map((sub) => (
+                      {(group.subcategories || []).map((sub) => (
                         <a
-                          key={sub}
-                          href={`#/products?category=${group.id}`}
+                          key={sub.id}
+                          href={`#/products?category=${group.slug}`}
                           onClick={(event) => {
                             event.preventDefault()
-                            onNavigate?.('products', null, group.id)
+                            onNavigate?.('products', null, group.slug)
                           }}
                           className="cat-group-card__tag"
                         >
-                          {sub}
+                          {sub.name}
                         </a>
                       ))}
                     </div>
@@ -96,14 +142,14 @@ function CategoriesPage({
 
                   <div className="cat-group-card__footer">
                     <a
-                      href={`#/products?category=${group.id}`}
+                      href={`#/products?category=${group.slug}`}
                       onClick={(event) => {
                         event.preventDefault()
-                        onNavigate?.('products', null, group.id)
+                        onNavigate?.('products', null, group.slug)
                       }}
                       className="cat-group-card__cta"
                     >
-                      Xem sản phẩm
+                      Xem sản phẩm ({group.products_count ?? 0})
                     </a>
                   </div>
                 </article>
@@ -116,7 +162,7 @@ function CategoriesPage({
               </span>
               <h3 className="cat-empty__title">Không tìm thấy danh mục phù hợp</h3>
               <p className="cat-empty__desc">
-                Thử tìm với từ khóa khác hoặc xem lại toàn bộ 5 danh mục chính của Goodminton.
+                Thử tìm với từ khóa khác hoặc xem lại toàn bộ danh mục của Goodminton.
               </p>
               <button
                 type="button"

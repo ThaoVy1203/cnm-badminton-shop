@@ -1,7 +1,15 @@
 import axios from 'axios'
 
 const TOKEN_KEY = 'goodminton_token'
-const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const apiBaseUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
+
+export function resolveAssetUrl(url) {
+  if (!url) return ''
+  if (typeof url === 'string' && url.startsWith('/storage/')) {
+    return `${apiBaseUrl}${url}`
+  }
+  return url
+}
 
 export function getAuthToken() {
   return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY)
@@ -35,6 +43,9 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
+  if (config.data instanceof FormData) {
+    delete config.headers['Content-Type']
+  }
   return config
 })
 
@@ -42,7 +53,13 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     const requestUrl = error.config?.url || ''
-    if (error.response?.status === 401 && !requestUrl.includes('/login') && getAuthToken()) {
+    if (
+      error.response?.status === 401 &&
+      !requestUrl.includes('/login') &&
+      !requestUrl.includes('/register') &&
+      !requestUrl.includes('/auth/social/exchange') &&
+      getAuthToken()
+    ) {
       clearAuthToken()
       window.dispatchEvent(new Event('auth:unauthorized'))
     }

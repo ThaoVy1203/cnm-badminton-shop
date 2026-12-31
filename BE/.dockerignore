@@ -8,3 +8,4 @@ storage/logs/*.log
 bootstrap/cache/*.php
 public/build
 public/hot
+storage/app/private/local-runtime

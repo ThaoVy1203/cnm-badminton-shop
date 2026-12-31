@@ -3,7 +3,14 @@ import { ORDER_STATUS_META, ORDER_TABS } from '../../../data/orders'
 import { formatPrice } from '../../../data/products'
 import './OrdersPage.css'
 
-function OrdersPage({ orders, onCancelOrder, onReorder, onNavigate, onViewOrder }) {
+function OrdersPage({
+  orders,
+  isLoading = false,
+  onCancelOrder,
+  onReorder,
+  onNavigate,
+  onViewOrder,
+}) {
   const [activeStatus, setActiveStatus] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -11,6 +18,7 @@ function OrdersPage({ orders, onCancelOrder, onReorder, onNavigate, onViewOrder 
     const counts = {
       all: orders.length,
       pending: 0,
+      confirmed: 0,
       shipping: 0,
       completed: 0,
       cancelled: 0,
@@ -83,7 +91,11 @@ function OrdersPage({ orders, onCancelOrder, onReorder, onNavigate, onViewOrder 
         </div>
 
         {/* Orders List */}
-        {visibleOrders.length > 0 ? (
+        {isLoading ? (
+          <div className="orders-empty">
+            <p className="orders-empty__title">Đang tải danh sách đơn hàng...</p>
+          </div>
+        ) : visibleOrders.length > 0 ? (
           <div className="orders-list">
             {visibleOrders.map((order) => {
               const meta = ORDER_STATUS_META[order.status] || ORDER_STATUS_META.pending
@@ -127,7 +139,7 @@ function OrdersPage({ orders, onCancelOrder, onReorder, onNavigate, onViewOrder 
                           />
                           <div className="order-item__info">
                             <p className="order-item__name">{item.name}</p>
-                            <p className="order-item__variant">{item.variant}</p>
+                            <p className="order-item__variant">{item.variant} · SL {item.quantity}</p>
                           </div>
                         </div>
                         <span className="order-item__price tabular-nums">
@@ -152,7 +164,7 @@ function OrdersPage({ orders, onCancelOrder, onReorder, onNavigate, onViewOrder 
                       </div>
 
                       <div className="order-card__actions">
-                        {order.status === 'pending' && (
+                        {order.canCancel && (
                           <button
                             type="button"
                             className="order-btn order-btn--danger"
@@ -162,7 +174,9 @@ function OrdersPage({ orders, onCancelOrder, onReorder, onNavigate, onViewOrder 
                           </button>
                         )}
 
-                        {order.status === 'pending' || order.status === 'shipping' ? (
+                        {order.status === 'pending' ||
+                        order.status === 'confirmed' ||
+                        order.status === 'shipping' ? (
                           <button
                             type="button"
                             className="order-btn order-btn--primary"

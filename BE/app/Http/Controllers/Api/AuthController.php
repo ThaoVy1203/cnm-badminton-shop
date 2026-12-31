@@ -9,15 +9,14 @@ use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Requests\Auth\ResetPasswordRequest;
 use App\Http\Requests\Auth\UpdatePasswordRequest;
 use App\Http\Requests\Auth\UpdateProfileRequest;
-use App\Models\EmailTemplate;
 use App\Models\User;
+use App\Services\MailService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 
 class AuthController extends Controller
 {
@@ -26,7 +25,7 @@ class AuthController extends Controller
     /**
      * Register a new customer account and issue a Sanctum bearer token.
      */
-    public function register(RegisterRequest $request): JsonResponse
+    public function register(RegisterRequest $request, MailService $mail): JsonResponse
     {
         $validated = $request->validated();
 
@@ -41,18 +40,38 @@ class AuthController extends Controller
             'last_login_at' => now(),
         ]);
 
-        $user->forceFill([
-            'email_verified_at' => now(),
-        ])->save();
+        $mail->sendEmailVerification($user);
 
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->json([
-            'message' => 'Đăng ký tài khoản thành công.',
+            'message' => 'Đăng ký tài khoản thành công. Vui lòng kiểm tra email để xác nhận tài khoản.',
             'token_type' => 'Bearer',
             'token' => $token,
             'user' => $user->toAuthPayload(),
         ], 201);
+    }
+
+    /**
+     * Verify a user's email address from the signed token sent via email.
+     */
+    public function verifyEmail(Request $request, MailService $mail): JsonResponse
+    {
+        $token = (string) ($request->input('token') ?? $request->query('token') ?? '');
+        if (trim($token) === '') {
+            return response()->json([
+                'status' => 'invalid',
+                'message' => 'Thiếu mã xác thực email.',
+            ], 422);
+        }
+
+        $result = $mail->verifyEmailToken($token);
+
+        return response()->json([
+            'status' => $result['status'],
+            'message' => $result['message'],
+            'user' => $result['user']?->toAuthPayload(),
+        ], $result['ok'] ? 200 : 422);
     }
 
     /**
@@ -179,7 +198,7 @@ class AuthController extends Controller
     /**
      * Generate and dispatch a 6-digit password reset OTP for an account email.
      */
-    public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
+    public function forgotPassword(ForgotPasswordRequest $request, MailService $mail): JsonResponse
     {
         $email = $request->validated('email');
 
@@ -214,29 +233,13 @@ class AuthController extends Controller
             'otp' => app()->environment('local') ? $otp : '***',
         ]);
 
-        if (EmailTemplate::isEnabled('password_reset')) {
-            try {
-                Mail::raw(
-                    "Mã OTP khôi phục mật khẩu Goodminton của bạn là: {$otp} (hiệu lực trong ".self::OTP_TTL_MINUTES.' phút).',
-                    function ($message) use ($email): void {
-                        $message->to($email)
-                            ->subject('Goodminton - Mã OTP khôi phục mật khẩu');
-                    },
-                );
-            } catch (\Throwable $e) {
-                Log::warning('Password reset mail dispatch failed.', ['error' => $e->getMessage()]);
-            }
-        } else {
-            Log::info('Password reset email skipped because template is disabled in Admin settings.', [
-                'email' => $email,
-            ]);
-        }
+        $mail->sendPasswordReset($user, $otp, self::OTP_TTL_MINUTES);
 
         $payload = [
             'message' => 'Đã gửi mã OTP đặt lại mật khẩu qua email. Vui lòng kiểm tra hộp thư.',
         ];
 
-        if (app()->environment('local') && config('mail.default') === 'log') {
+        if (app()->environment('local') && $mail->resolveMailer() === 'log') {
             $payload['dev_otp'] = $otp;
         }
 

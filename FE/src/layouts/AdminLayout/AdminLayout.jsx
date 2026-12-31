@@ -6,6 +6,7 @@ import {
   markAllAdminNotificationsReadApi,
 } from '../../api/adminApi'
 import logoFooter from '../../assets/images/logo_footer.png'
+import Toast from '../../components/common/Toast/Toast'
 import { ADMIN_NAV_ITEMS } from '../../data/adminNav'
 import './AdminLayout.css'
 
@@ -46,6 +47,9 @@ function AdminLayout({
   headerAction = null,
   pageTitle = '',
   pageSubtitle = '',
+  toastMessage = '',
+  toastType = 'success',
+  onDismissToast,
   children,
 }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
@@ -404,6 +408,7 @@ function AdminLayout({
           <main className="admin-main">{children}</main>
         </div>
       </div>
+      <Toast message={toastMessage} type={toastType} onClose={onDismissToast} />
     </div>
   )
 }

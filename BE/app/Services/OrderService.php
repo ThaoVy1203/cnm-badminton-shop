@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\AdminNotification;
 use App\Models\CartItem;
 use App\Models\Coupon;
-use App\Models\EmailTemplate;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -16,7 +15,10 @@ use Illuminate\Validation\ValidationException;
 
 class OrderService
 {
-    public function __construct(private CartService $carts) {}
+    public function __construct(
+        private CartService $carts,
+        private MailService $mail,
+    ) {}
 
     public function place(User $user, array $data): Order
     {
@@ -98,12 +100,7 @@ class OrderService
             return $order;
         }, 3);
 
-        EmailTemplate::dispatchIfEnabled(
-            'order_confirm',
-            $order->recipient_email,
-            "[Goodminton] Xác nhận đơn hàng #{$order->code}",
-            "Xin chào {$order->recipient_name},\n\nCảm ơn bạn đã đặt hàng tại Goodminton.\nMã đơn hàng: #{$order->code}\nTổng thanh toán: ".number_format((int) $order->total_amount, 0, ',', '.')."₫\nĐịa chỉ giao hàng: {$order->shipping_address}\n\nChúng tôi sẽ sớm liên hệ xác nhận và chuẩn bị đơn hàng cho bạn.",
-        );
+        $this->mail->sendOrderConfirmation($order);
 
         return $order;
     }

@@ -24,6 +24,11 @@ export async function registerApi({
   return data
 }
 
+export async function verifyEmailApi(token) {
+  const { data } = await api.post('/verify-email', { token })
+  return data
+}
+
 export async function loginApi({ login, password }) {
   const { data } = await api.post('/login', { login, password })
   return data

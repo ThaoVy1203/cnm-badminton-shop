@@ -96,6 +96,7 @@ class User extends Authenticatable
             'name' => $this->name,
             'username' => $this->username,
             'email' => $this->email,
+            'email_verified' => $this->email_verified_at !== null,
             'phone' => $this->phone,
             'dob' => $this->dob?->format('Y-m-d'),
             'gender' => $this->gender,

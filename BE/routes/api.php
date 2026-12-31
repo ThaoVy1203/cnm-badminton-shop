@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Route;
 // Public routes
 Route::get('/health', HealthController::class);
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:15,1');
+Route::match(['get', 'post'], '/verify-email', [AuthController::class, 'verifyEmail'])->middleware('throttle:20,1');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:15,1');
 Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:10,1');
 Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:10,1');

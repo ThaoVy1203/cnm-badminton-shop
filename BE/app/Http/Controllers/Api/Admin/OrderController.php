@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\EmailTemplate;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderTimeline;
 use App\Models\UserNotification;
+use App\Services\MailService;
 use App\Services\OrderService;
 use App\Support\PaginatesCollection;
 use Illuminate\Http\JsonResponse;
@@ -100,7 +100,7 @@ class OrderController extends Controller
     /**
      * Update order status, synchronize timeline steps, and restore stock when cancelling.
      */
-    public function updateStatus(Request $request, string $idOrCode, OrderService $orders): JsonResponse
+    public function updateStatus(Request $request, string $idOrCode, OrderService $orders, MailService $mail): JsonResponse
     {
         $order = $this->findOrderByIdOrCode($idOrCode);
         if (! $order) {
@@ -212,7 +212,7 @@ class OrderController extends Controller
         $updatedOrder->load($this->orderRelations());
 
         if ($updatedOrder->status !== $previousStatus) {
-            $this->notifyCustomerStatusChange($updatedOrder);
+            $this->notifyCustomerStatusChange($updatedOrder, $previousStatus, $mail);
         }
 
         return response()->json([
@@ -224,7 +224,7 @@ class OrderController extends Controller
     /**
      * Update carrier, tracking code, and estimated delivery date.
      */
-    public function updateShipping(Request $request, string $idOrCode): JsonResponse
+    public function updateShipping(Request $request, string $idOrCode, MailService $mail): JsonResponse
     {
         $order = $this->findOrderByIdOrCode($idOrCode);
         if (! $order) {
@@ -263,11 +263,10 @@ class OrderController extends Controller
                 $order->code,
             );
 
-            EmailTemplate::dispatchIfEnabled(
-                'stringing_done',
-                $order->recipient_email,
-                "[Goodminton] Cập nhật vận đơn #{$order->code}",
-                "Xin chào {$order->recipient_name},\n\nĐơn hàng #{$order->code} của bạn đã được bàn giao cho {$carrierLabel} với mã vận đơn: {$order->tracking_code}.\nCảm ơn bạn đã mua sắm tại Goodminton!",
+            $mail->sendOrderStatusChanged(
+                $order,
+                null,
+                "Đơn hàng đã được bàn giao cho {$carrierLabel} với mã vận đơn {$order->tracking_code}.",
             );
         }
 
@@ -330,7 +329,7 @@ class OrderController extends Controller
         ]);
     }
 
-    private function notifyCustomerStatusChange(Order $order): void
+    private function notifyCustomerStatusChange(Order $order, ?string $previousStatus, MailService $mail): void
     {
         $title = match ($order->status) {
             'confirmed' => "Đơn hàng #{$order->code} đã được xác nhận",
@@ -357,14 +356,7 @@ class OrderController extends Controller
 
         UserNotification::notifyUser($order->user_id, 'orders', $title, $body, $order->code);
 
-        if ($order->status === 'shipping') {
-            EmailTemplate::dispatchIfEnabled(
-                'stringing_done',
-                $order->recipient_email,
-                "[Goodminton] Đơn hàng #{$order->code} đang giao đến bạn",
-                "Xin chào {$order->recipient_name},\n\n{$body}\n\nCảm ơn bạn đã tin tưởng Goodminton!",
-            );
-        }
+        $mail->sendOrderStatusChanged($order, $previousStatus, $body);
     }
 
     private function findOrderByIdOrCode(string $idOrCode): ?Order

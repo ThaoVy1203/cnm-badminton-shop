@@ -36,6 +36,9 @@ import UserManagePage from './pages/admin/UserManagePage/UserManagePage'
 import WarrantyManagePage from './pages/admin/WarrantyManagePage/WarrantyManagePage'
 import LoginPage from './pages/auth/LoginPage/LoginPage'
 import RegisterPage from './pages/auth/RegisterPage/RegisterPage'
+import ResetPasswordPage from './pages/auth/ResetPasswordPage/ResetPasswordPage'
+import VerifyEmailPage from './pages/auth/VerifyEmailPage/VerifyEmailPage'
+import Toast from './components/common/Toast/Toast'
 import AboutPage from './pages/customer/AboutPage/AboutPage'
 import CartPage from './pages/customer/CartPage/CartPage'
 import CategoriesPage from './pages/customer/CategoriesPage/CategoriesPage'
@@ -60,6 +63,9 @@ const DEFAULT_ROUTE = {
   socialCode: '',
   socialError: '',
   socialProvider: '',
+  verifyToken: '',
+  resetEmail: '',
+  resetOtp: '',
 }
 
 const socialExchangePromises = new Map()
@@ -182,6 +188,25 @@ function getRouteFromHash() {
       socialCode: code,
     }
   }
+  if (hash.startsWith('#/verify-email')) {
+    const queryIndex = hash.indexOf('?')
+    const params = new URLSearchParams(queryIndex !== -1 ? hash.slice(queryIndex + 1) : '')
+    return {
+      ...DEFAULT_ROUTE,
+      page: 'verify-email',
+      verifyToken: params.get('token') || '',
+    }
+  }
+  if (hash.startsWith('#/reset-password')) {
+    const queryIndex = hash.indexOf('?')
+    const params = new URLSearchParams(queryIndex !== -1 ? hash.slice(queryIndex + 1) : '')
+    return {
+      ...DEFAULT_ROUTE,
+      page: 'reset-password',
+      resetEmail: params.get('email') || '',
+      resetOtp: params.get('otp') || '',
+    }
+  }
   if (hash.startsWith('#/forgot-password')) {
     return { ...DEFAULT_ROUTE, page: 'forgot-password' }
   }
@@ -239,6 +264,8 @@ function buildHash({
     return '#/profile'
   }
   if (page === 'notifications') return '#/notifications'
+  if (page === 'verify-email') return '#/verify-email'
+  if (page === 'reset-password') return '#/reset-password'
   if (page === 'forgot-password') return '#/forgot-password'
   if (page === 'login' || page === 'account') return '#/login'
   if (page === 'register') return '#/register'
@@ -256,7 +283,9 @@ function App() {
   const [cancelCode, setCancelCode] = useState(null)
   const [addresses, setAddresses] = useState([])
   const [isLoadingCustomerData, setIsLoadingCustomerData] = useState(false)
-  const [toastMessage, setToastMessage] = useState('')
+  const [toastState, setToastState] = useState({ message: '', type: 'success' })
+  const toastMessage = toastState.message
+  const toastType = toastState.type
   const [searchQuery, setSearchQuery] = useState('')
   const [adminSearchQuery, setAdminSearchQuery] = useState('')
   const [emailSent, setEmailSent] = useState(false)
@@ -349,14 +378,21 @@ function App() {
     }
   }, [])
 
-  const showToast = useCallback((message) => {
-    setToastMessage(message)
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current)
+    }
+    setToastState({ message: '', type: 'success' })
+  }, [])
+
+  const showToast = useCallback((message, type = 'success') => {
+    setToastState({ message, type })
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current)
     }
     toastTimerRef.current = setTimeout(() => {
-      setToastMessage('')
-    }, 2500)
+      setToastState({ message: '', type: 'success' })
+    }, 3000)
   }, [])
 
   useEffect(() => {
@@ -418,7 +454,7 @@ function App() {
         setAddresses(addressList || [])
       })
       .catch(() => {
-        if (isMounted) showToast("Không tải được dữ liệu tài khoản. Vui lòng tải lại trang.")
+        if (isMounted) showToast('Không tải được dữ liệu tài khoản. Vui lòng tải lại trang.', 'error')
       })
       .finally(() => {
         if (!isMounted) return
@@ -542,7 +578,7 @@ function App() {
         return
       }
       if (currentUser.role !== 'admin') {
-        showToast('Bạn không có quyền truy cập trang quản trị.')
+        showToast('Bạn không có quyền truy cập trang quản trị.', 'warning')
         pushRoute({ ...DEFAULT_ROUTE, page: 'home' })
         return
       }
@@ -579,7 +615,7 @@ function App() {
         return { ok: true, message: data.message }
       } catch (error) {
         const message = extractApiError(error, 'Không thể cập nhật thông tin cá nhân.')
-        showToast(message)
+        showToast(message, 'error')
         return { ok: false, message }
       }
     },
@@ -813,6 +849,33 @@ function App() {
           </section>
         </main>
       </div>
+    )
+  }
+
+  if (route.page === 'verify-email') {
+    return (
+      <>
+        <VerifyEmailPage
+          token={route.verifyToken}
+          onNavigate={handleNavigate}
+          onNotify={showToast}
+        />
+        <Toast message={toastMessage} type={toastType} onClose={dismissToast} />
+      </>
+    )
+  }
+
+  if (route.page === 'reset-password') {
+    return (
+      <>
+        <ResetPasswordPage
+          initialEmail={route.resetEmail}
+          initialOtp={route.resetOtp}
+          onNavigate={handleNavigate}
+          onNotify={showToast}
+        />
+        <Toast message={toastMessage} type={toastType} onClose={dismissToast} />
+      </>
     )
   }
 
@@ -1170,6 +1233,9 @@ function App() {
         headerAction={adminHeaderAction}
         pageTitle={subPageHeaderTitle}
         pageSubtitle={subPageHeaderSubtitle}
+        toastMessage={toastMessage}
+        toastType={toastType}
+        onDismissToast={dismissToast}
       >
         {route.adminTab === 'dashboard' && (
           <DashboardPage
@@ -1294,6 +1360,8 @@ function App() {
       activePage={headerActivePage}
       cartCount={currentUser ? cartCount : 0}
       toastMessage={toastMessage}
+      toastType={toastType}
+      onDismissToast={dismissToast}
       searchQuery={searchQuery}
       currentUser={currentUser}
       storeSettings={storeSettings}

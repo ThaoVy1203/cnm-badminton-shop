@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Footer from '../../components/customer/Footer/Footer'
 import Header from '../../components/customer/Header/Header'
+import Toast from '../../components/common/Toast/Toast'
 import './CustomerLayout.css'
 
 const INITIAL_MESSAGES = [
@@ -21,6 +22,8 @@ function CustomerLayout({
   activePage = 'home',
   cartCount = 0,
   toastMessage = '',
+  toastType = 'success',
+  onDismissToast,
   searchQuery = '',
   currentUser = null,
   storeSettings = null,
@@ -78,14 +81,7 @@ function CustomerLayout({
 
       <Footer storeSettings={storeSettings} />
 
-      {toastMessage && (
-        <div className="toast-notification" role="status" aria-live="polite">
-          <span className="material-symbols-outlined" aria-hidden="true">
-            check_circle
-          </span>
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <Toast message={toastMessage} type={toastType} onClose={onDismissToast} />
 
       <div className="chatbot-widget">
         {isChatOpen && (

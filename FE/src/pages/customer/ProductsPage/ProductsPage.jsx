@@ -95,7 +95,11 @@ function ProductsPage({
     }
 
     getProductsApi(params)
-      .then(({ items }) => {
+      .then(async ({ items, meta }) => {
+        for (let page = 2; isMounted && page <= meta.last_page; page++) {
+          const next = await getProductsApi({ ...params, page })
+          items.push(...next.items)
+        }
         if (!isMounted) return
         setProductsState({
           key: requestKey,

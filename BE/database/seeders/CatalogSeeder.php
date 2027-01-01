@@ -165,8 +165,6 @@ class CatalogSeeder extends Seeder
                 'review_count' => 128,
                 'images' => [
                     ['url' => '/images/Products/racket.jpeg', 'alt' => 'Yonex Astrox 77 Pro - Toàn thân', 'primary' => true],
-                    ['url' => '/images/Products/racket1.jpeg', 'alt' => 'Yonex Astrox 77 Pro - Chi tiết khung', 'primary' => false],
-                    ['url' => '/images/Categories/racket.jpeg', 'alt' => 'Yonex Astrox 77 Pro - Chi tiết cán vợt', 'primary' => false],
                 ],
                 'variants' => [
                     ['color' => 'Xanh Ngọc / Đen', 'group' => 'weight', 'size' => '3U', 'sku' => 'AX77P-XANH-3U', 'stock' => 8],
@@ -201,7 +199,6 @@ class CatalogSeeder extends Seeder
                 'review_count' => 94,
                 'images' => [
                     ['url' => '/images/Products/racket1.jpeg', 'alt' => 'Yonex Nanoflare 800 Pro - Toàn thân', 'primary' => true],
-                    ['url' => '/images/Products/racket.jpeg', 'alt' => 'Yonex Nanoflare 800 Pro - Khung vợt', 'primary' => false],
                 ],
                 'variants' => [
                     ['color' => 'Xanh Rừng Đậm', 'group' => 'weight', 'size' => '3U', 'sku' => 'NF800P-XANH-3U', 'stock' => 4],
@@ -368,7 +365,6 @@ class CatalogSeeder extends Seeder
                 'review_count' => 53,
                 'images' => [
                     ['url' => '/images/Categories/racket.jpeg', 'alt' => 'Victor Thruster Ryuga II - Toàn thân', 'primary' => true],
-                    ['url' => '/images/Products/racket.jpeg', 'alt' => 'Victor Thruster Ryuga II - Chi tiết khung', 'primary' => false],
                 ],
                 'variants' => [
                     ['color' => 'Tím Đen', 'group' => 'weight', 'size' => '3U', 'sku' => 'RYUGA2-TD-3U', 'stock' => 7],

@@ -133,6 +133,24 @@ FACEBOOK_REDIRECT_URI="http://localhost:8000/api/auth/facebook/callback"
 
 ---
 
+## Cấu hình gửi Email thật (SMTP / Mailtrap)
+
+Mặc định trong `BE/.env.example`, `MAIL_MAILER=log` nên email chiến dịch từ Admin sẽ được ghi vào file `BE/storage/logs/laravel.log` để dev an toàn. Để gửi email thật (ví dụ qua **Mailtrap** hoặc **Gmail App Password**), cập nhật các biến sau trong file `BE/.env` local (tuyệt đối không commit `BE/.env`):
+
+```dotenv
+MAIL_MAILER=smtp
+MAIL_HOST=sandbox.smtp.mailtrap.io
+MAIL_PORT=2525
+MAIL_USERNAME=<your_smtp_username>
+MAIL_PASSWORD=<your_smtp_password>
+MAIL_FROM_ADDRESS="goodmintonshop@gmail.com"
+MAIL_FROM_NAME="Goodminton Store"
+```
+
+Sau khi lưu `BE/.env`, chạy `docker compose exec backend php artisan config:clear` để áp dụng.
+
+---
+
 ## Kết nối PostgreSQL bằng DBeaver
 
 Tạo connection mới chọn **PostgreSQL** với thông tin mặc định:

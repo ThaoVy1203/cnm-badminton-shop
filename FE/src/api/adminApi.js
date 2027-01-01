@@ -231,3 +231,132 @@ export async function updateAdminPaymentApi(id, { status, paidAt }) {
   })
   return data
 }
+
+export async function getAdminReviewsApi(params = {}) {
+  const { data } = await api.get('/admin/reviews', { params })
+  return {
+    items: data.data || [],
+    meta: data.meta || {},
+    summary: data.summary || {
+      total_count: 0,
+      approved_count: 0,
+      pending_count: 0,
+      hidden_count: 0,
+      avg_rating: 0,
+    },
+    categories: data.categories || [],
+    products: data.products || [],
+  }
+}
+
+export async function updateAdminReviewStatusApi(id, status) {
+  const { data } = await api.patch(`/admin/reviews/${encodeURIComponent(id)}/status`, {
+    status,
+  })
+  return data
+}
+
+export async function replyAdminReviewApi(id, reply) {
+  const { data } = await api.post(`/admin/reviews/${encodeURIComponent(id)}/reply`, {
+    reply,
+  })
+  return data
+}
+
+export async function deleteAdminReviewApi(id) {
+  const { data } = await api.delete(`/admin/reviews/${encodeURIComponent(id)}`)
+  return data
+}
+
+export async function getAdminEmailsApi() {
+  const { data } = await api.get('/admin/emails')
+  return data.data || { templates: [], campaigns: [], target_groups: [] }
+}
+
+export async function toggleAdminEmailTemplateApi(id, isEnabled) {
+  const { data } = await api.patch(`/admin/emails/templates/${encodeURIComponent(id)}`, {
+    is_enabled: isEnabled,
+  })
+  return data
+}
+
+export async function sendAdminEmailCampaignApi(payload) {
+  const { data } = await api.post('/admin/emails/campaigns', payload)
+  return data
+}
+
+export async function getAdminSettingsApi() {
+  const { data } = await api.get('/admin/settings')
+  return data.data || {}
+}
+
+export async function updateAdminSettingsApi(payload) {
+  const { data } = await api.put('/admin/settings', payload)
+  return data
+}
+
+export async function getAdminCouponsApi(params = {}) {
+  const { data } = await api.get('/admin/coupons', { params })
+  return {
+    items: data.data || [],
+    meta: data.meta || {},
+    kpi: data.kpi || {},
+  }
+}
+
+export async function getAdminCouponDetailApi(id) {
+  const { data } = await api.get(`/admin/coupons/${encodeURIComponent(id)}`)
+  return data.data
+}
+
+export async function createAdminCouponApi(payload) {
+  const { data } = await api.post('/admin/coupons', payload)
+  return data
+}
+
+export async function updateAdminCouponApi(id, payload) {
+  const { data } = await api.put(`/admin/coupons/${encodeURIComponent(id)}`, payload)
+  return data
+}
+
+export async function updateAdminCouponStatusApi(id, isActive) {
+  const { data } = await api.patch(`/admin/coupons/${encodeURIComponent(id)}/status`, {
+    is_active: isActive,
+  })
+  return data
+}
+
+export async function deleteAdminCouponApi(id) {
+  const { data } = await api.delete(`/admin/coupons/${encodeURIComponent(id)}`)
+  return data
+}
+
+export async function getAdminNotificationsApi(params = {}) {
+  const { data } = await api.get('/admin/notifications', { params })
+  return {
+    items: data.data || [],
+    unreadCount: Number(data.unread_count ?? 0),
+  }
+}
+
+export async function markAdminNotificationReadApi(id) {
+  const { data } = await api.patch(`/admin/notifications/${encodeURIComponent(id)}/read`)
+  return {
+    item: data.data,
+    unreadCount: Number(data.unread_count ?? 0),
+  }
+}
+
+export async function markAllAdminNotificationsReadApi() {
+  const { data } = await api.patch('/admin/notifications/read-all')
+  return {
+    unreadCount: Number(data.unread_count ?? 0),
+  }
+}
+
+export async function deleteAdminNotificationApi(id) {
+  const { data } = await api.delete(`/admin/notifications/${encodeURIComponent(id)}`)
+  return {
+    unreadCount: Number(data.unread_count ?? 0),
+  }
+}

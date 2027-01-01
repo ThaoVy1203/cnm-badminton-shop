@@ -6,6 +6,7 @@ use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Coupon;
 use App\Models\ProductVariant;
+use App\Models\StoreSetting;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -183,7 +184,8 @@ class CartService
             ];
         }
 
-        $shippingFee = ($subtotal === 0 || $subtotal >= self::FREE_SHIPPING_THRESHOLD)
+        $freeShipThreshold = StoreSetting::freeShipThreshold();
+        $shippingFee = ($subtotal === 0 || $subtotal >= $freeShipThreshold)
             ? 0
             : self::DEFAULT_SHIPPING_FEE;
 
@@ -209,7 +211,7 @@ class CartService
             'id' => $cartId, 'items' => $items, 'coupon_id' => $coupon?->id,
             'pricing' => [
                 'shipping_fee' => self::DEFAULT_SHIPPING_FEE,
-                'free_shipping_threshold' => self::FREE_SHIPPING_THRESHOLD,
+                'free_shipping_threshold' => $freeShipThreshold,
                 'coupon' => $coupon?->only(['code', 'discount_type', 'discount_value', 'min_order_amount']),
             ],
             'summary' => [

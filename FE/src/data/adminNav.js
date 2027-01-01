@@ -52,6 +52,13 @@ export const ADMIN_NAV_ITEMS = [
     subtitle: 'Theo dõi giao dịch Stripe, thu hộ COD và xử lý hoàn tiền khách hàng',
   },
   {
+    id: 'coupons',
+    label: 'Mã giảm giá',
+    icon: 'confirmation_number',
+    title: 'Quản lý Mã giảm giá',
+    subtitle: 'Tạo mới, chỉnh sửa điều kiện áp dụng và kiểm soát lượt dùng mã khuyến mãi',
+  },
+  {
     id: 'reviews',
     label: 'Đánh giá',
     icon: 'star_rate',

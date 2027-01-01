@@ -18,34 +18,34 @@ const COMMITMENTS = [
   },
 ]
 
-const STORE_INFO = [
-  {
-    id: 'address',
-    icon: 'location_on',
-    label: 'Địa chỉ',
-    value: '48 Cao Thắng, P.Hải Châu, TP.Đà Nẵng',
-  },
-  {
-    id: 'hours',
-    icon: 'schedule',
-    label: 'Giờ mở cửa',
-    value: '08:00 – 21:30 (Thứ 2 – Chủ nhật)',
-  },
-  {
-    id: 'hotline',
-    icon: 'call',
-    label: 'Hotline',
-    value: '19000311',
-  },
-  {
-    id: 'email',
-    icon: 'mail',
-    label: 'Email',
-    value: 'goodmintonshop@gmail.com',
-  },
-]
+function AboutPage({ storeSettings = null, onNavigate }) {
+  const storeInfo = [
+    {
+      id: 'address',
+      icon: 'location_on',
+      label: 'Địa chỉ',
+      value: storeSettings?.address || '48 Cao Thắng, P.Hải Châu, TP.Đà Nẵng',
+    },
+    {
+      id: 'hours',
+      icon: 'schedule',
+      label: 'Giờ mở cửa',
+      value: '08:00 – 21:30 (Thứ 2 – Chủ nhật)',
+    },
+    {
+      id: 'hotline',
+      icon: 'call',
+      label: 'Hotline',
+      value: storeSettings?.hotline || '19000311',
+    },
+    {
+      id: 'email',
+      icon: 'mail',
+      label: 'Email',
+      value: storeSettings?.email || 'goodmintonshop@gmail.com',
+    },
+  ]
 
-function AboutPage({ onNavigate }) {
   return (
     <section className="about-section">
       <div className="about-container">
@@ -86,7 +86,7 @@ function AboutPage({ onNavigate }) {
           <h2 className="about-card__title">Thông tin cửa hàng</h2>
 
           <div className="about-card__list">
-            {STORE_INFO.map((item) => (
+            {storeInfo.map((item) => (
               <div key={item.id} className="about-card__item">
                 <span
                   className="material-symbols-outlined about-card__icon"

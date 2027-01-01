@@ -8,6 +8,7 @@ import {
   updatePasswordApi,
 } from './api/authApi'
 import { clearAuthToken, getAuthToken, setAuthToken } from './api/axios'
+import { getPublicSettingsApi } from './api/catalogApi'
 import {
   createAddressApi,
   deleteAddressApi,
@@ -23,6 +24,7 @@ import AdminLayout from './layouts/AdminLayout/AdminLayout'
 import CustomerLayout from './layouts/CustomerLayout/CustomerLayout'
 import CancelOrderDialog from './pages/customer/OrdersPage/CancelOrderDialog'
 import CategoryManagePage from './pages/admin/CategoryManagePage/CategoryManagePage'
+import CouponManagePage from './pages/admin/CouponManagePage/CouponManagePage'
 import DashboardPage from './pages/admin/DashboardPage/DashboardPage'
 import EmailManagePage from './pages/admin/EmailManagePage/EmailManagePage'
 import OrderManagePage from './pages/admin/OrderManagePage/OrderManagePage'
@@ -259,6 +261,8 @@ function App() {
   const [adminSearchQuery, setAdminSearchQuery] = useState('')
   const [emailSent, setEmailSent] = useState(false)
   const [settingsSaved, setSettingsSaved] = useState(false)
+  const [storeSettings, setStoreSettings] = useState(null)
+  const [reviewSummary, setReviewSummary] = useState({ avg_rating: 0, total_count: 0 })
   const [isChatOpen, setIsChatOpen] = useState(false)
 
   const toastTimerRef = useRef(null)
@@ -273,6 +277,7 @@ function App() {
   const closePaymentSubViewRef = useRef(null)
   const openUserModalRef = useRef(null)
   const closeUserSubViewRef = useRef(null)
+  const openCouponModalRef = useRef(null)
 
   const registerOpenProductModal = useCallback((fn) => {
     openProductModalRef.current = fn
@@ -308,6 +313,10 @@ function App() {
 
   const registerCloseUserSubView = useCallback((fn) => {
     closeUserSubViewRef.current = fn
+  }, [])
+
+  const registerOpenCouponModal = useCallback((fn) => {
+    openCouponModalRef.current = fn
   }, [])
 
 
@@ -431,8 +440,42 @@ function App() {
     }, 3000)
   }, [])
 
+  useEffect(() => {
+    let isMounted = true
+    getPublicSettingsApi()
+      .then((data) => {
+        if (!isMounted) return
+        setStoreSettings(data)
+      })
+      .catch(() => {
+        // Giữ cấu hình mặc định nếu mất kết nối tạm thời
+      })
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!currentUser?.id || route.page !== 'orders') return
+    let isMounted = true
+    getOrdersApi()
+      .then((ordersData) => {
+        if (!isMounted) return
+        setOrders(ordersData?.items || [])
+      })
+      .catch(() => {
+        // Giữ danh sách hiện có nếu mất kết nối tạm thời
+      })
+    return () => {
+      isMounted = false
+    }
+  }, [currentUser?.id, route.page])
+
   const handleSettingsSaved = useCallback(() => {
     setSettingsSaved(true)
+    getPublicSettingsApi()
+      .then((data) => setStoreSettings(data))
+      .catch(() => {})
     if (settingsSavedTimerRef.current) {
       clearTimeout(settingsSavedTimerRef.current)
     }
@@ -829,6 +872,7 @@ function App() {
         toastMessage={toastMessage || 'Bạn không có quyền truy cập trang quản trị.'}
         searchQuery={searchQuery}
         currentUser={currentUser}
+        storeSettings={storeSettings}
         onSearchChange={setSearchQuery}
         onSearchSubmit={handleSearchSubmit}
         onNavigate={handleNavigate}
@@ -1033,13 +1077,28 @@ function App() {
         ) : (
           <span className="admin-status-badge">Stripe Live · Đã kết nối</span>
         )
+      ) : route.adminTab === 'coupons' ? (
+        <button
+          type="button"
+          className="admin-add-btn"
+          onClick={() => openCouponModalRef.current?.()}
+        >
+          <span className="material-symbols-outlined" aria-hidden="true">
+            add
+          </span>
+          <span>Thêm mã giảm giá</span>
+        </button>
       ) : route.adminTab === 'reviews' ? (
         <div className="admin-rating-summary">
           <span className="admin-rating-summary__star" aria-hidden="true">
             ★
           </span>
-          <span className="admin-rating-summary__score">4.9 / 5.0</span>
-          <span className="admin-rating-summary__count">(312 đánh giá)</span>
+          <span className="admin-rating-summary__score">
+            {Number(reviewSummary.avg_rating || 0).toFixed(1)} / 5.0
+          </span>
+          <span className="admin-rating-summary__count">
+            ({reviewSummary.total_count || 0} đánh giá)
+          </span>
         </div>
       ) : route.adminTab === 'email' && emailSent ? (
         <span className="admin-status-badge">Đã gửi chiến dịch</span>
@@ -1103,6 +1162,7 @@ function App() {
         activeTab={route.adminTab}
         currentUser={currentUser}
         onSelectTab={(tabId) => handleNavigateAdmin(tabId)}
+        onNavigateNotification={(tabId, subPath) => handleNavigateAdmin(tabId, subPath)}
         onNavigateStorefront={() => handleNavigate('home')}
         onLogout={handleLogout}
         searchQuery={adminSearchQuery}
@@ -1174,7 +1234,13 @@ function App() {
           />
         )}
 
-        {route.adminTab === 'reviews' && <ReviewManagePage />}
+        {route.adminTab === 'coupons' && (
+          <CouponManagePage registerOpenModal={registerOpenCouponModal} />
+        )}
+
+        {route.adminTab === 'reviews' && (
+          <ReviewManagePage onSummaryChange={setReviewSummary} />
+        )}
 
         {route.adminTab === 'email' && (
           <EmailManagePage onCampaignSent={handleEmailCampaignSent} />
@@ -1191,6 +1257,7 @@ function App() {
           route.adminTab !== 'orders' &&
           route.adminTab !== 'users' &&
           route.adminTab !== 'payments' &&
+          route.adminTab !== 'coupons' &&
           route.adminTab !== 'reviews' &&
           route.adminTab !== 'email' &&
           route.adminTab !== 'settings' && (
@@ -1229,6 +1296,7 @@ function App() {
       toastMessage={toastMessage}
       searchQuery={searchQuery}
       currentUser={currentUser}
+      storeSettings={storeSettings}
       onSearchChange={setSearchQuery}
       onSearchSubmit={handleSearchSubmit}
       onNavigate={handleNavigate}
@@ -1261,13 +1329,16 @@ function App() {
         <ProductDetailPage
           key={route.productId}
           productId={route.productId}
+          currentUser={currentUser}
           onAddToCart={handleAddToCart}
           onNavigate={handleNavigate}
           onViewDetail={handleViewDetail}
         />
       )}
 
-      {route.page === 'about' && <AboutPage onNavigate={handleNavigate} />}
+      {route.page === 'about' && (
+        <AboutPage storeSettings={storeSettings} onNavigate={handleNavigate} />
+      )}
 
       {route.page === 'cart' && (
         <CartPage
@@ -1279,6 +1350,7 @@ function App() {
           cartItems={cartItems}
           subtotal={cartSummary.subtotal}
           shipping={cartSummary.shipping}
+          freeShippingThreshold={cartSummary.freeShippingThreshold}
           discount={cartSummary.discount}
           total={cartSummary.total}
           totalQty={cartSummary.totalQty}
@@ -1298,6 +1370,7 @@ function App() {
           cartItems={selectedItems}
           subtotal={cartSummary.subtotal}
           shipping={cartSummary.shipping}
+          freeShippingThreshold={cartSummary.freeShippingThreshold}
           discount={cartSummary.discount}
           total={cartSummary.total}
           totalQty={cartSummary.totalQty}
@@ -1359,7 +1432,10 @@ function App() {
       )}
 
       {route.page === 'notifications' && (
-        <NotificationsPage onViewOrder={handleViewOrder} />
+        <NotificationsPage
+          onViewOrder={handleViewOrder}
+          onViewProduct={handleViewDetail}
+        />
       )}
 
       {route.page === 'home' && (

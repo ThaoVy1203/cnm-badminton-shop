@@ -1,34 +1,32 @@
-import { useEffect, useMemo, useState } from 'react'
-import { getProductDetailApi, mapProductFromApi } from '../../../api/catalogApi'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  createProductReviewApi,
+  getProductDetailApi,
+  getProductReviewsApi,
+  mapProductFromApi,
+} from '../../../api/catalogApi'
 import ProductCard from '../../../components/customer/ProductCard/ProductCard'
 import { formatPrice } from '../../../data/products'
 import './ProductDetailPage.css'
 
-const MOCK_DETAIL_REVIEWS = [
-  {
-    id: 1,
-    author: 'Minh Tuấn',
-    rating: '5.0',
-    comment:
-      'Bản 4U cầm rất vừa tay, đập cầu đầm và thoát cầu. Shop căng sẵn 11kg chuẩn lực, nhận vợt đánh được ngay.',
-  },
-  {
-    id: 2,
-    author: 'Hoàng Nam',
-    rating: '5.0',
-    comment:
-      'Sản phẩm chính hãng đầy đủ tem mác, đóng gói cẩn thận. Đánh đôi cầu sau rất ổn định.',
-  },
-  {
-    id: 3,
-    author: 'Thu Hà',
-    rating: '4.8',
-    comment:
-      'Nhân viên tư vấn nhiệt tình, giao hàng nội thành Đà Nẵng trong ngày rất nhanh.',
-  },
-]
+function formatReviewDate(isoString) {
+  if (!isoString) return ''
+  const date = new Date(isoString)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleDateString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  })
+}
 
-function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail }) {
+function ProductDetailPage({
+  productId,
+  currentUser = null,
+  onAddToCart,
+  onNavigate,
+  onViewDetail,
+}) {
   const [product, setProduct] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
@@ -38,13 +36,33 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
   const [activeTab, setActiveTab] = useState('specs')
   const [showAddedFeedback, setShowAddedFeedback] = useState(false)
 
+  const [reviews, setReviews] = useState([])
+  const [reviewRating, setReviewRating] = useState(5)
+  const [reviewComment, setReviewComment] = useState('')
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false)
+  const [reviewFeedback, setReviewFeedback] = useState('')
+  const [reviewError, setReviewError] = useState('')
+
+  const loadReviews = useCallback(async () => {
+    try {
+      const res = await getProductReviewsApi(productId)
+      setReviews(res.items || [])
+    } catch {
+      setReviews([])
+    }
+  }, [productId])
+
   useEffect(() => {
     let isMounted = true
-    getProductDetailApi(productId)
-      .then((raw) => {
+    Promise.all([
+      getProductDetailApi(productId),
+      getProductReviewsApi(productId).catch(() => ({ items: [] })),
+    ])
+      .then(([raw, reviewRes]) => {
         if (!isMounted) return
         const mapped = mapProductFromApi(raw)
         setProduct(mapped)
+        setReviews(reviewRes.items || [])
         const initialOptions = {}
         ;(mapped?.optionGroups || []).forEach((group) => {
           initialOptions[group.id] = group.options[0]
@@ -69,6 +87,39 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
       isMounted = false
     }
   }, [productId])
+
+  const handleSubmitReview = async (event) => {
+    event.preventDefault()
+    if (isSubmittingReview) return
+
+    const trimmed = reviewComment.trim()
+    if (trimmed.length < 5) {
+      setReviewError('Nội dung đánh giá tối thiểu 5 ký tự.')
+      return
+    }
+
+    setIsSubmittingReview(true)
+    setReviewError('')
+    setReviewFeedback('')
+    try {
+      const res = await createProductReviewApi(productId, {
+        rating: reviewRating,
+        comment: trimmed,
+      })
+      setReviewComment('')
+      setReviewRating(5)
+      setReviewFeedback(
+        res.message || 'Cảm ơn bạn đã đánh giá! Đánh giá của bạn đang chờ duyệt hiển thị.',
+      )
+      await loadReviews()
+    } catch (error) {
+      const errors = error?.response?.data?.errors
+      const first = errors ? Object.values(errors).flat()[0] : null
+      setReviewError(first || error?.response?.data?.message || 'Không thể gửi đánh giá.')
+    } finally {
+      setIsSubmittingReview(false)
+    }
+  }
 
   const matchedVariant = useMemo(() => {
     if (!product?.variants?.length) return null
@@ -403,18 +454,113 @@ function ProductDetailPage({ productId, onAddToCart, onNavigate, onViewDetail })
               </div>
             </div>
           ) : (
-            <div className="detail-reviews-grid">
-              {MOCK_DETAIL_REVIEWS.map((review) => (
-                <article key={review.id} className="detail-review-card">
-                  <div className="detail-review-card__head">
-                    <span className="detail-review-card__author">{review.author}</span>
-                    <span className="detail-review-card__score tabular-nums">
-                      {review.rating} ★
-                    </span>
+            <div className="detail-reviews-wrap">
+              {/* Review Form */}
+              <div className="detail-review-form-card">
+                <h2 className="detail-panel-card__title">Viết đánh giá sản phẩm</h2>
+                {currentUser ? (
+                  <form className="detail-review-form" onSubmit={handleSubmitReview}>
+                    <div className="detail-review-stars" role="radiogroup" aria-label="Chọn số sao">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          className={`detail-star-btn ${star <= reviewRating ? 'is-selected' : ''}`}
+                          aria-label={`${star} sao`}
+                          onClick={() => setReviewRating(star)}
+                        >
+                          ★
+                        </button>
+                      ))}
+                      <span className="detail-review-stars__label">{reviewRating} / 5 sao</span>
+                    </div>
+
+                    <textarea
+                      rows={3}
+                      required
+                      minLength={5}
+                      maxLength={1000}
+                      placeholder="Chia sẻ trải nghiệm thực tế của bạn về sản phẩm..."
+                      value={reviewComment}
+                      onChange={(event) => setReviewComment(event.target.value)}
+                      className="detail-review-textarea"
+                    />
+
+                    {reviewError && (
+                      <p className="detail-review-error" role="alert">
+                        {reviewError}
+                      </p>
+                    )}
+                    {reviewFeedback && (
+                      <p className="detail-feedback" role="status">
+                        {reviewFeedback}
+                      </p>
+                    )}
+
+                    <div className="detail-review-form__actions">
+                      <button
+                        type="submit"
+                        className="detail-btn detail-btn--primary"
+                        disabled={isSubmittingReview}
+                      >
+                        {isSubmittingReview ? 'Đang gửi...' : 'Gửi đánh giá'}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="detail-review-login-prompt">
+                    <p className="detail-review-card__text">
+                      Vui lòng đăng nhập tài khoản khách hàng để gửi đánh giá sản phẩm này.
+                    </p>
+                    <button
+                      type="button"
+                      className="detail-btn detail-btn--secondary"
+                      onClick={() => onNavigate?.('login')}
+                    >
+                      Đăng nhập ngay
+                    </button>
                   </div>
-                  <p className="detail-review-card__text">{review.comment}</p>
-                </article>
-              ))}
+                )}
+              </div>
+
+              {/* Approved Reviews List */}
+              {reviews.length > 0 ? (
+                <div className="detail-reviews-grid">
+                  {reviews.map((review) => (
+                    <article key={review.id} className="detail-review-card">
+                      <div className="detail-review-card__head">
+                        <div>
+                          <span className="detail-review-card__author">{review.author_name}</span>
+                          {review.created_at && (
+                            <span className="detail-review-card__date">
+                              {' '}
+                              · {formatReviewDate(review.created_at)}
+                            </span>
+                          )}
+                        </div>
+                        <span className="detail-review-card__score tabular-nums">
+                          {Number(review.rating).toFixed(1)} ★
+                        </span>
+                      </div>
+                      {review.is_own_pending && (
+                        <span className="detail-review-pending-badge">
+                          Đang chờ quản trị viên duyệt
+                        </span>
+                      )}
+                      <p className="detail-review-card__text">{review.comment}</p>
+                      {review.admin_reply && (
+                        <div className="detail-review-reply">
+                          <strong>Phản hồi từ Goodminton:</strong> {review.admin_reply}
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div className="detail-review-empty">
+                  <p>Chưa có đánh giá nào cho sản phẩm này. Hãy là người đầu tiên chia sẻ trải nghiệm!</p>
+                </div>
+              )}
             </div>
           )}
         </div>

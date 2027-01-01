@@ -200,6 +200,44 @@ export async function setDefaultAddressApi(id) {
   }
 }
 
+export async function getCustomerNotificationsApi() {
+  const { data } = await api.get('/notifications')
+  return {
+    items: data.data || [],
+    unreadCount: Number(data.unread_count ?? 0),
+    preferences: data.preferences || { order_status: true, payment_confirm: true },
+  }
+}
+
+export async function markCustomerNotificationReadApi(id) {
+  const { data } = await api.patch(`/notifications/${encodeURIComponent(id)}/read`)
+  return {
+    item: data.data,
+    unreadCount: Number(data.unread_count ?? 0),
+  }
+}
+
+export async function markAllCustomerNotificationsReadApi() {
+  const { data } = await api.patch('/notifications/read-all')
+  return {
+    unreadCount: Number(data.unread_count ?? 0),
+  }
+}
+
+export async function updateCustomerNotificationPrefsApi({ orderStatus, paymentConfirm }) {
+  const { data } = await api.put('/notifications/preferences', {
+    order_status: Boolean(orderStatus),
+    payment_confirm: Boolean(paymentConfirm),
+  })
+  return {
+    message: data.message,
+    preferences: data.preferences || {
+      order_status: Boolean(orderStatus),
+      payment_confirm: Boolean(paymentConfirm),
+    },
+  }
+}
+
 export function mapCartItemFromApi(item) {
   return {
     id: item.id,

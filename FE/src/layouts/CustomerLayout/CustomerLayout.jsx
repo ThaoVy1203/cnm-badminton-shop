@@ -11,6 +11,7 @@ function CustomerLayout({
   toastMessage = '',
   searchQuery = '',
   currentUser = null,
+  storeSettings = null,
   onSearchChange,
   onSearchSubmit,
   onNavigate,
@@ -29,6 +30,7 @@ function CustomerLayout({
         cartCount={cartCount}
         searchQuery={searchQuery}
         currentUser={currentUser}
+        storeSettings={storeSettings}
         onSearchChange={onSearchChange}
         onSearchSubmit={onSearchSubmit}
         onNavigate={onNavigate}
@@ -40,7 +42,7 @@ function CustomerLayout({
         {children}
       </main>
 
-      <Footer />
+      <Footer storeSettings={storeSettings} />
 
       {toastMessage && (
         <div className="toast-notification" role="status" aria-live="polite">

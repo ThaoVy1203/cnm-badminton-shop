@@ -27,6 +27,29 @@ export async function getProductDetailApi(idOrSlug) {
   return data.data
 }
 
+export async function getFeaturedReviewsApi(params = {}) {
+  const { data } = await api.get('/reviews/featured', { params })
+  return data.data || []
+}
+
+export async function getProductReviewsApi(idOrSlug) {
+  const { data } = await api.get(`/products/${encodeURIComponent(idOrSlug)}/reviews`)
+  return {
+    items: data.data || [],
+    summary: data.summary || { rating_avg: 0, review_count: 0 },
+  }
+}
+
+export async function createProductReviewApi(idOrSlug, payload) {
+  const { data } = await api.post(`/products/${encodeURIComponent(idOrSlug)}/reviews`, payload)
+  return data
+}
+
+export async function getPublicSettingsApi() {
+  const { data } = await api.get('/settings/public')
+  return data.data || {}
+}
+
 export function mapProductFromApi(apiProduct) {
   if (!apiProduct) return null
 

@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\EmailTemplate;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderTimeline;
+use App\Models\UserNotification;
 use App\Services\OrderService;
 use App\Support\PaginatesCollection;
 use Illuminate\Http\JsonResponse;
@@ -116,6 +118,7 @@ class OrderController extends Controller
         ]);
 
         $targetStatus = $validated['status'];
+        $previousStatus = $order->status;
 
         $updatedOrder = DB::transaction(function () use ($order, $targetStatus, $validated, $orders): Order {
             $lockedOrder = Order::query()
@@ -124,10 +127,19 @@ class OrderController extends Controller
                 ->with(['items.productVariant.product', 'latestPayment', 'coupon'])
                 ->firstOrFail();
 
-            if ($lockedOrder->status === 'cancelled' && $targetStatus !== 'cancelled') {
-                throw ValidationException::withMessages([
-                    'status' => ['Đơn hàng đã hủy không thể chuyển sang trạng thái khác.'],
-                ]);
+            if ($lockedOrder->status === 'cancelled') {
+                if ($targetStatus !== 'cancelled') {
+                    throw ValidationException::withMessages([
+                        'status' => ['Đơn hàng đã hủy không thể chuyển sang trạng thái khác.'],
+                    ]);
+                }
+
+                $updatedReason = trim((string) ($validated['cancel_reason'] ?? ''));
+                if ($updatedReason !== '') {
+                    $lockedOrder->update(['cancel_reason' => $updatedReason]);
+                }
+
+                return $lockedOrder;
             }
 
             $now = now();
@@ -199,6 +211,10 @@ class OrderController extends Controller
 
         $updatedOrder->load($this->orderRelations());
 
+        if ($updatedOrder->status !== $previousStatus) {
+            $this->notifyCustomerStatusChange($updatedOrder);
+        }
+
         return response()->json([
             'message' => 'Đã cập nhật trạng thái đơn hàng.',
             'data' => $this->formatOrder($updatedOrder),
@@ -236,6 +252,24 @@ class OrderController extends Controller
         ]);
 
         $order->load($this->orderRelations());
+
+        if (filled($order->tracking_code)) {
+            $carrierLabel = $order->carrier ?: 'đơn vị vận chuyển';
+            UserNotification::notifyUser(
+                $order->user_id,
+                'orders',
+                "Cập nhật mã vận đơn #{$order->code}",
+                "Đơn hàng của bạn đã có mã vận đơn {$order->tracking_code} qua {$carrierLabel}.",
+                $order->code,
+            );
+
+            EmailTemplate::dispatchIfEnabled(
+                'stringing_done',
+                $order->recipient_email,
+                "[Goodminton] Cập nhật vận đơn #{$order->code}",
+                "Xin chào {$order->recipient_name},\n\nĐơn hàng #{$order->code} của bạn đã được bàn giao cho {$carrierLabel} với mã vận đơn: {$order->tracking_code}.\nCảm ơn bạn đã mua sắm tại Goodminton!",
+            );
+        }
 
         return response()->json([
             'message' => 'Đã cập nhật thông tin vận chuyển.',
@@ -294,6 +328,43 @@ class OrderController extends Controller
             'message' => 'Đã cập nhật thông tin đơn hàng.',
             'data' => $this->formatOrder($order),
         ]);
+    }
+
+    private function notifyCustomerStatusChange(Order $order): void
+    {
+        $title = match ($order->status) {
+            'confirmed' => "Đơn hàng #{$order->code} đã được xác nhận",
+            'shipping' => "Đơn hàng #{$order->code} đang được giao đến bạn",
+            'completed' => "Đơn hàng #{$order->code} đã giao thành công",
+            'cancelled' => "Đơn hàng #{$order->code} đã bị hủy",
+            default => null,
+        };
+
+        if (! $title) {
+            return;
+        }
+
+        $carrierText = $order->carrier ? " qua {$order->carrier}" : '';
+        $trackingText = $order->tracking_code ? " (mã vận đơn: {$order->tracking_code})" : '';
+
+        $body = match ($order->status) {
+            'confirmed' => 'Cửa hàng đã xác nhận đơn hàng và đang chuẩn bị đóng gói / căng cước theo yêu cầu.',
+            'shipping' => "Đơn hàng của bạn đã hoàn tất chuẩn bị và bàn giao vận chuyển{$carrierText}{$trackingText}.",
+            'completed' => 'Cảm ơn bạn đã mua sắm tại Goodminton! Hãy để lại đánh giá sản phẩm để chia sẻ trải nghiệm nhé.',
+            'cancelled' => 'Lý do hủy: '.($order->cancel_reason ?: 'Quản trị viên hủy đơn'),
+            default => '',
+        };
+
+        UserNotification::notifyUser($order->user_id, 'orders', $title, $body, $order->code);
+
+        if ($order->status === 'shipping') {
+            EmailTemplate::dispatchIfEnabled(
+                'stringing_done',
+                $order->recipient_email,
+                "[Goodminton] Đơn hàng #{$order->code} đang giao đến bạn",
+                "Xin chào {$order->recipient_name},\n\n{$body}\n\nCảm ơn bạn đã tin tưởng Goodminton!",
+            );
+        }
     }
 
     private function findOrderByIdOrCode(string $idOrCode): ?Order

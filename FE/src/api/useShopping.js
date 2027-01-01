@@ -17,7 +17,14 @@ function previewTotals(items, pricing) {
       ? Math.round(subtotal * coupon.discount_value / 100)
       : Math.min(subtotal, coupon.discount_value)
   }
-  return { totalQty, subtotal, shipping, discount, total: subtotal + shipping - discount }
+  return {
+    totalQty,
+    subtotal,
+    shipping,
+    discount,
+    total: subtotal + shipping - discount,
+    freeShippingThreshold: pricing.free_shipping_threshold ?? 1000000,
+  }
 }
 
 export function useShopping({ cart, setCart, setOrders, showToast, loading, navigate }) {
@@ -40,6 +47,7 @@ export function useShopping({ cart, setCart, setOrders, showToast, loading, navi
     shipping: cart?.summary.shipping_fee ?? 0,
     discount: cart?.summary.discount ?? 0,
     total: cart?.summary.total ?? 0,
+    freeShippingThreshold: cart?.pricing?.free_shipping_threshold ?? 1000000,
   }
 
   async function run(action, apply) {

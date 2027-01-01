@@ -44,6 +44,13 @@ const ORDER_FILTERS = [
   { key: 'cancelled', label: 'Đã huỷ' },
 ]
 
+const ADMIN_CANCEL_REASON_PRESETS = [
+  'Hết hàng trong kho',
+  'Không liên hệ được khách hàng',
+  'Khách hàng yêu cầu hủy đơn',
+  'Thông tin địa chỉ giao hàng chưa hợp lệ',
+]
+
 function getNameInitials(name) {
   const parts = (name || '').trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return 'KH'
@@ -96,6 +103,8 @@ function mapAdminOrder(order) {
     estimatedDateRaw: order.estimated_delivery_date || '',
     estimatedDate: formatDateOnlyVN(order.estimated_delivery_date) || 'Chưa cập nhật',
     customerNote: order.customer_note || '',
+    cancelReason: order.cancel_reason || '',
+    cancelledAt: formatDateTimeVN(order.cancelled_at) || '',
     note: order.admin_note || order.customer_note || '',
   }
 }
@@ -124,6 +133,7 @@ function buildEditForm(order) {
     carrier: order.carrier,
     trackingCode: order.trackingCode,
     estimatedDate: order.estimatedDateRaw || '',
+    cancelReason: order.cancelReason || '',
     note: order.note,
   }
 }
@@ -227,15 +237,26 @@ export default function OrderManagePage({
     return () => registerBackFromSubView?.(null)
   })
 
-  const handleSaveStatus = async (orderCode, nextStatusKey, message) => {
+  const handleSaveStatus = async (orderCode, nextStatusKey, message, cancelReason = '') => {
+    const cleanCancelReason = cancelReason.trim()
+    if (nextStatusKey === 'cancelled' && !cleanCancelReason) {
+      showToast('Vui lòng nhập lý do hủy đơn hàng.')
+      return false
+    }
+
     try {
-      const res = await updateAdminOrderStatusApi(orderCode, { status: nextStatusKey })
+      const res = await updateAdminOrderStatusApi(orderCode, {
+        status: nextStatusKey,
+        cancelReason: nextStatusKey === 'cancelled' ? cleanCancelReason : undefined,
+      })
       await fetchOrders(currentPage)
       showToast(res.message || message)
+      return true
     } catch (error) {
       const validationErrors = error.response?.data?.errors
       const firstError = validationErrors ? Object.values(validationErrors).flat()[0] : null
       showToast(firstError || error.response?.data?.message || 'Không thể cập nhật trạng thái.')
+      return false
     }
   }
 
@@ -264,6 +285,8 @@ export default function OrderManagePage({
   if (parsedSubView?.mode === 'detail' && activeOrder) {
     const draft = detailDrafts[activeOrder.code] || {}
     const draftStatusLabel = draft.statusLabel ?? activeOrder.statusLabel
+    const draftStatusKey = STATUS_LABEL_TO_KEY[draftStatusLabel] || activeOrder.status
+    const draftCancelReason = draft.cancelReason ?? activeOrder.cancelReason
     const draftTrackingCode = draft.trackingCode ?? activeOrder.trackingCode
     const draftNote = draft.note ?? activeOrder.note
 
@@ -278,6 +301,30 @@ export default function OrderManagePage({
 
     return (
       <div className="order-subpage">
+        {activeOrder.status === 'cancelled' && (
+          <section
+            className="order-cancel-banner"
+            role="status"
+            aria-label="Thông tin hủy đơn hàng"
+          >
+            <span className="material-symbols-outlined order-cancel-banner__icon" aria-hidden="true">
+              cancel
+            </span>
+            <div className="order-cancel-banner__body">
+              <div className="order-cancel-banner__head">
+                <h2 className="order-cancel-banner__title">ĐƠN HÀNG ĐÃ BỊ HỦY</h2>
+                {activeOrder.cancelledAt && (
+                  <span className="order-cancel-banner__time">{activeOrder.cancelledAt}</span>
+                )}
+              </div>
+              <p className="order-cancel-banner__reason">
+                <strong>Lý do hủy:</strong>{' '}
+                {activeOrder.cancelReason || 'Không có lý do cụ thể.'}
+              </p>
+            </div>
+          </section>
+        )}
+
         <div className="order-subpage-grid-2">
           {/* Card 1: Thông tin đơn hàng (hiển thị đầy đủ items[]) */}
           <section className="order-card" aria-labelledby="od-info-title">
@@ -465,6 +512,7 @@ export default function OrderManagePage({
                 <span className="order-field-label">CẬP NHẬT TRẠNG THÁI</span>
                 <select
                   value={draftStatusLabel}
+                  disabled={activeOrder.status === 'cancelled'}
                   onChange={(event) =>
                     setDetailDrafts((prev) => ({
                       ...prev,
@@ -484,22 +532,76 @@ export default function OrderManagePage({
                 </select>
               </label>
 
+              {draftStatusKey === 'cancelled' && (
+                <div className="order-cancel-reason-box">
+                  <label className="order-field">
+                    <span className="order-field-label">
+                      LÝ DO HỦY ĐƠN *
+                    </span>
+                    <textarea
+                      rows={2}
+                      value={draftCancelReason}
+                      placeholder="Nhập lý do hủy đơn (VD: Hết hàng trong kho, khách yêu cầu hủy...)"
+                      onChange={(event) =>
+                        setDetailDrafts((prev) => ({
+                          ...prev,
+                          [activeOrder.code]: {
+                            ...draft,
+                            cancelReason: event.target.value,
+                          },
+                        }))
+                      }
+                      className="order-field-control order-cancel-reason-input"
+                    />
+                  </label>
+                  <div className="order-cancel-presets" role="group" aria-label="Gợi ý lý do hủy">
+                    {ADMIN_CANCEL_REASON_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        className="order-cancel-preset-chip"
+                        onClick={() =>
+                          setDetailDrafts((prev) => ({
+                            ...prev,
+                            [activeOrder.code]: {
+                              ...draft,
+                              cancelReason: preset,
+                            },
+                          }))
+                        }
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="order-card-save-row">
                 <button
                   type="button"
                   onClick={() =>
                     handleSaveStatus(
                       activeOrder.code,
-                      STATUS_LABEL_TO_KEY[draftStatusLabel] || 'pending',
-                      'Đã lưu trạng thái đơn hàng',
+                      draftStatusKey,
+                      draftStatusKey === 'cancelled'
+                        ? 'Đã hủy đơn hàng và lưu lý do hủy'
+                        : 'Đã lưu trạng thái đơn hàng',
+                      draftCancelReason,
                     )
                   }
-                  className="order-save-btn"
+                  className={`order-save-btn ${draftStatusKey === 'cancelled' ? 'is-danger' : ''}`}
                 >
                   <span className="material-symbols-outlined" aria-hidden="true">
-                    check
+                    {draftStatusKey === 'cancelled' ? 'cancel' : 'check'}
                   </span>
-                  <span>Lưu trạng thái</span>
+                  <span>
+                    {draftStatusKey === 'cancelled'
+                      ? activeOrder.status === 'cancelled'
+                        ? 'Cập nhật lý do hủy'
+                        : 'Xác nhận hủy đơn'
+                      : 'Lưu trạng thái'}
+                  </span>
                 </button>
               </div>
             </div>
@@ -697,8 +799,20 @@ export default function OrderManagePage({
         })
 
         const targetStatus = STATUS_LABEL_TO_KEY[currentEditForm.statusLabel] || activeOrder.status
-        if (targetStatus !== activeOrder.status) {
-          await updateAdminOrderStatusApi(activeOrder.code, { status: targetStatus })
+        const cleanCancelReason = (currentEditForm.cancelReason || '').trim()
+        if (targetStatus === 'cancelled' && !cleanCancelReason) {
+          showToast('Vui lòng nhập lý do hủy đơn hàng.')
+          return
+        }
+
+        if (
+          targetStatus !== activeOrder.status ||
+          (targetStatus === 'cancelled' && cleanCancelReason !== activeOrder.cancelReason)
+        ) {
+          await updateAdminOrderStatusApi(activeOrder.code, {
+            status: targetStatus,
+            cancelReason: targetStatus === 'cancelled' ? cleanCancelReason : undefined,
+          })
         }
 
         await fetchOrders(currentPage)
@@ -891,6 +1005,7 @@ export default function OrderManagePage({
                 <span className="order-field-label">TRẠNG THÁI ĐƠN HÀNG</span>
                 <select
                   value={currentEditForm.statusLabel}
+                  disabled={activeOrder.status === 'cancelled'}
                   onChange={(event) =>
                     setEditForm({ ...currentEditForm, statusLabel: event.target.value })
                   }
@@ -904,6 +1019,39 @@ export default function OrderManagePage({
                 </select>
               </label>
 
+              {(STATUS_LABEL_TO_KEY[currentEditForm.statusLabel] || activeOrder.status) ===
+                'cancelled' && (
+                <div className="order-cancel-reason-box">
+                  <label className="order-field">
+                    <span className="order-field-label">LÝ DO HỦY ĐƠN *</span>
+                    <textarea
+                      rows={2}
+                      required
+                      value={currentEditForm.cancelReason || ''}
+                      placeholder="Nhập lý do hủy đơn hàng..."
+                      onChange={(event) =>
+                        setEditForm({ ...currentEditForm, cancelReason: event.target.value })
+                      }
+                      className="order-field-control order-cancel-reason-input"
+                    />
+                  </label>
+                  <div className="order-cancel-presets" role="group" aria-label="Gợi ý lý do hủy">
+                    {ADMIN_CANCEL_REASON_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        className="order-cancel-preset-chip"
+                        onClick={() =>
+                          setEditForm({ ...currentEditForm, cancelReason: preset })
+                        }
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="order-card-save-row is-bordered">
                 <button
                   type="button"
@@ -912,6 +1060,7 @@ export default function OrderManagePage({
                       activeOrder.code,
                       STATUS_LABEL_TO_KEY[currentEditForm.statusLabel] || activeOrder.status,
                       'Đã lưu trạng thái đơn hàng',
+                      currentEditForm.cancelReason || '',
                     )
                   }
                   className="order-save-btn"
@@ -1198,7 +1347,12 @@ export default function OrderManagePage({
                       </div>
                     </td>
                     <td data-label="Sản phẩm chính" className="order-product-cell">
-                      {order.product}
+                      <div>{order.product}</div>
+                      {order.status === 'cancelled' && order.cancelReason && (
+                        <p className="order-table-cancel-note">
+                          Lý do hủy: {order.cancelReason}
+                        </p>
+                      )}
                     </td>
                     <td data-label="Tổng tiền" className="order-total-cell">
                       {order.total}

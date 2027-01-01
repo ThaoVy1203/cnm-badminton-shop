@@ -17,7 +17,17 @@ class DashboardController extends Controller
     public function index(Request $request): JsonResponse
     {
         $yearParam = $request->query('year');
-        $year = is_numeric($yearParam) ? (int) $yearParam : (int) now()->year;
+        $currentYear = (int) now()->year;
+        $year = is_numeric($yearParam) ? (int) $yearParam : $currentYear;
+
+        $orderYears = Order::query()
+            ->whereNotNull('placed_at')
+            ->pluck('placed_at')
+            ->map(fn ($date): int => (int) $date->year)
+            ->all();
+
+        $availableYears = array_values(array_unique(array_merge([$currentYear, $year], $orderYears)));
+        rsort($availableYears);
 
         $totalProducts = Product::query()->count();
         $activeProducts = Product::query()->where('is_active', true)->count();
@@ -61,7 +71,7 @@ class DashboardController extends Controller
                 'label' => "T{$month}",
                 'revenue' => $rev,
                 'percent' => $rev > 0 ? $percent : 0,
-                'is_current' => $month === $currentMonth,
+                'is_current' => $year === $currentYear && $month === $currentMonth,
             ];
         }
 
@@ -112,6 +122,7 @@ class DashboardController extends Controller
         return response()->json([
             'data' => [
                 'year' => $year,
+                'available_years' => $availableYears,
                 'current_month' => $currentMonth,
                 'kpi' => [
                     'total_products' => $totalProducts,

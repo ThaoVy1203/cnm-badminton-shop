@@ -38,7 +38,7 @@ function OrderDetailPage({
     }
   }, [orderId])
 
-  const order = fallbackOrder?.status === 'cancelled' ? fallbackOrder : fetchedOrder || fallbackOrder
+  const order = fetchedOrder || fallbackOrder
 
   if (isLoading && !order) {
     return (
@@ -262,9 +262,8 @@ function OrderDetailPage({
                 <div className="od-breakdown__row">
                   <span>Trạng thái</span>
                   <span className="od-pay-badge">
-                    {order.status === 'cancelled'
-                      ? 'Đã hủy'
-                      : order.paymentStatus || 'Chưa thanh toán'}
+                    {order.paymentStatus ||
+                      (order.status === 'cancelled' ? 'Đã hủy' : 'Chưa thanh toán')}
                   </span>
                 </div>
                 <div className="od-breakdown__row">

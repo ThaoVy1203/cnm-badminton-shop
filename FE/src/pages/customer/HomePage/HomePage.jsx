@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import {
   getCategoriesApi,
+  getFeaturedReviewsApi,
   getProductsApi,
   mapProductFromApi,
 } from '../../../api/catalogApi'
 import bannerImg from '../../../assets/images/banner.jpg'
 import ProductCard from '../../../components/customer/ProductCard/ProductCard'
-import { reviews } from '../../../data/products'
 import './HomePage.css'
 
 const PRODUCT_TABS = [
@@ -24,6 +24,7 @@ function HomePage({
 }) {
   const [activeTab, setActiveTab] = useState('bestseller')
   const [categories, setCategories] = useState([])
+  const [featuredReviews, setFeaturedReviews] = useState([])
   const [productsState, setProductsState] = useState({
     key: '',
     items: [],
@@ -40,6 +41,16 @@ function HomePage({
       .catch(() => {
         if (!isMounted) return
         setCategories([])
+      })
+
+    getFeaturedReviewsApi({ limit: 3 })
+      .then((list) => {
+        if (!isMounted) return
+        setFeaturedReviews(list)
+      })
+      .catch(() => {
+        if (!isMounted) return
+        setFeaturedReviews([])
       })
 
     return () => {
@@ -234,7 +245,7 @@ function HomePage({
         </div>
       </section>
 
-      {/* Đánh giá khách hàng (giữ mock vì chưa có bảng reviews) */}
+      {/* Đánh giá khách hàng từ cơ sở dữ liệu */}
       <section id="reviews" className="home-section">
         <div className="container">
           <div className="section-header section-header--simple">
@@ -244,33 +255,39 @@ function HomePage({
             </p>
           </div>
 
-          <div className="card-grid card-grid--3">
-            {reviews.map((review) => (
-              <article key={review.id} className="review-card">
-                <div>
-                  <div
-                    className="review-card__stars"
-                    aria-label={`${review.rating} trên 5 sao`}
-                  >
-                    {Array.from({ length: review.rating }).map((_, idx) => (
-                      <span
-                        key={idx}
-                        className="material-symbols-outlined is-filled"
-                        aria-hidden="true"
-                      >
-                        star
-                      </span>
-                    ))}
+          {featuredReviews.length > 0 ? (
+            <div className="card-grid card-grid--3">
+              {featuredReviews.map((review) => (
+                <article key={review.id} className="review-card">
+                  <div>
+                    <div
+                      className="review-card__stars"
+                      aria-label={`${review.rating} trên 5 sao`}
+                    >
+                      {Array.from({ length: review.rating }).map((_, idx) => (
+                        <span
+                          key={idx}
+                          className="material-symbols-outlined is-filled"
+                          aria-hidden="true"
+                        >
+                          star
+                        </span>
+                      ))}
+                    </div>
+                    <p className="review-card__quote">“{review.comment}”</p>
                   </div>
-                  <p className="review-card__quote">{review.quote}</p>
-                </div>
-                <header className="review-card__author">
-                  <h3>{review.author}</h3>
-                  <p>{review.meta}</p>
-                </header>
-              </article>
-            ))}
-          </div>
+                  <header className="review-card__author">
+                    <h3>{review.author_name}</h3>
+                    <p>{review.product_name}</p>
+                  </header>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="empty-state">
+              <p>Chưa có đánh giá nào được hiển thị.</p>
+            </div>
+          )}
         </div>
       </section>
     </>

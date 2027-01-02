@@ -8,6 +8,7 @@ const INITIAL_MESSAGES = [{
 }]
 
 const suggestions = [
+  ['compare', 'So sánh hai mẫu vợt', 'So sánh Yonex Astrox 77 Pro và Yonex Nanoflare 800 Pro'],
   ['racket', 'Chọn vợt cho người mới', 'Mình mới chơi cầu lông, nên chọn vợt nào?'],
   ['shoe', 'Tìm giày cầu lông', 'Shop có những mẫu giày cầu lông nào?'],
   ['tag', 'Xem sản phẩm giảm giá', 'Gợi ý giúp mình các sản phẩm đang giảm giá.'],
@@ -15,6 +16,8 @@ const suggestions = [
 ]
 
 const icons = {
+  compare: 'M4 4h6v16H4zM14 4h6v16h-6z',
+  attach: 'M20 11 11 20a6 6 0 0 1-8-8l10-10a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9',
   racket: 'M3 21l6-6m-3-1 4 4m-3-1 2-6m-2 6 6-2M11 13c-5-5 5-15 10-10s-5 15-10 10Z',
   shoe: 'M3 7h4q1 5 6 1l3 5 5 2v4H2v-7ZM2 16h19m-7-6-2 2m4 0-2 2',
   tag: 'M3 3h9l10 10-9 9L3 12ZM8 8h.1',
@@ -68,7 +71,29 @@ function buildHistory(messages) {
   }).slice(-MAX_TURNS)
 }
 
+function Comparison({ products, rows }) {
+  const labels = [...new Set(rows.flatMap((row) => Object.keys(row)))]
+  return (
+    <div className="chat-compare" tabIndex={0}>
+      <table>
+        <caption>So sánh sản phẩm</caption>
+        <thead><tr>{products.map((p) => <th scope="col" key={p.id}>{p.name}</th>)}</tr></thead>
+        {labels.map((label) => (
+          <tbody key={label}>
+            <tr><th scope="rowgroup" colSpan={rows.length}>{label}</th></tr>
+            <tr>{rows.map((row, i) => <td key={products[i].id}>{row[label] ?? '—'}</td>)}</tr>
+          </tbody>
+        ))}
+      </table>
+    </div>
+  )
+}
+
 export default function ChatWidget({ owner, isChatOpen, setChatOpen }) {
+  const picker = useRef(null)
+  const [retryFile, setRetryFile] = useState(null)
+  const [file, setFile] = useState(null)
+  const [fileError, setFileError] = useState('')
   const [messages, setMessages] = useState(() => restoreChat(owner))
   const [chatInput, setChatInput] = useState('')
   const [isSending, setIsSending] = useState(false)
@@ -87,6 +112,9 @@ export default function ChatWidget({ owner, isChatOpen, setChatOpen }) {
   }, [messages, owner, isSending])
 
   function resetChat() {
+    setFile(null)
+    setFileError('')
+    setRetryFile(null)
     setMessages(INITIAL_MESSAGES)
     setChatInput('')
     sessionStorage.removeItem(CHAT_KEY)
@@ -112,34 +140,63 @@ export default function ChatWidget({ owner, isChatOpen, setChatOpen }) {
     return () => window.removeEventListener('keydown', close)
   }, [isChatOpen, setChatOpen])
 
-  async function sendMessage(value, retry = false) {
-    const trimmed = value.trim()
+  function chooseFile(selected) {
+    if (!selected) return
+    const valid = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(selected.type)
+      && selected.size > 0 && selected.size <= 2 * 1024 * 1024
+    setFile(valid ? selected : null)
+    setFileError(valid ? '' : 'Chọn ảnh JPG, PNG, WebP hoặc PDF tối đa 2 MB.')
+  }
+
+  async function sendMessage(value, retry = false, attached = null) {
+    const upload = retry ? retryFile : attached
+    const trimmed = value.trim() || (upload ? 'Tìm sản phẩm trong tệp này tại cửa hàng.' : '')
     if (!trimmed || isSending) return
     const id = Date.now()
     setIsSending(true)
 
     setMessages((prev) => [
       ...(retry ? prev.slice(0, -2) : prev),
-      { id, time: id, sender: 'user', text: trimmed },
+      { id, time: id, sender: 'user', text: trimmed, filename: upload?.name },
     ])
-    if (!retry) setChatInput('')
+    if (!retry) {
+      setChatInput('')
+      setFile(null)
+      setFileError('')
+    }
+    setRetryFile(null)
+    let comparison
     let text
     let products = []
     let failed = false
     try {
       const history = buildHistory(messages)
-      const { data } = await api.post('/chat', { message: trimmed, history }, { timeout: 35000 })
+      let body = { message: trimmed, history }
+      if (upload) {
+        body = new FormData()
+        body.append('message', trimmed)
+        body.append('attachment', upload)
+        history.forEach(({ question, answer }, i) => {
+          body.append('history[' + i + '][question]', question)
+          body.append('history[' + i + '][answer]', answer)
+        })
+      }
+      const { data } = await api.post('/chat', body, { timeout: 35000 })
+      comparison = data.comparison
       text = data.reply?.trim() || 'Mình chưa nhận được câu trả lời. Bạn thử lại nhé.'
       products = data.products ?? []
     } catch (error) {
+      setRetryFile(upload)
       failed = true
-      text = error.response?.status === 429
+      text = upload && [413, 422].includes(error.response?.status)
+        ? 'Không đọc được tệp. Hãy chọn ảnh JPG, PNG, WebP hoặc PDF tối đa 2 MB.'
+        : error.response?.status === 429
         ? 'Bạn đã gửi nhiều tin nhắn. Vui lòng chờ một phút rồi thử lại.'
         : 'Chưa kết nối được với trợ lý. Bạn vui lòng thử lại sau.'
     } finally {
       setIsSending(false)
     }
-    setMessages((prev) => [...prev, { id: 'bot-' + id, time: Date.now(), sender: 'bot', text, products, failed }])
+    setMessages((prev) => [...prev, { id: 'bot-' + id, time: Date.now(), sender: 'bot', text, products, comparison, failed }])
   }
 
 
@@ -167,7 +224,8 @@ export default function ChatWidget({ owner, isChatOpen, setChatOpen }) {
               <div className={'chat-row chat-row--' + msg.sender} key={msg.id}>
                 {msg.sender === 'bot' && <Avatar />}
                 <div className="chat-content">
-                  <p>{msg.text}</p>
+                  <p>{msg.filename && <strong>📎 {msg.filename}<br /></strong>}{msg.text}</p>
+                  {msg.comparison && <Comparison products={msg.products} rows={msg.comparison} />}
                   {msg.products?.map((product) => (
                     <a key={product.id} className="chat-product" href={`#/products/${product.id}`}
                       onClick={() => setChatOpen(false)}>
@@ -179,7 +237,13 @@ export default function ChatWidget({ owner, isChatOpen, setChatOpen }) {
                       </span>
                     </a>
                   ))}
-                  {msg.failed && index === messages.length - 1 && (
+                  {msg.products?.length > 1 && !msg.comparison && (
+                    <button className="chat-retry" disabled={isSending || !!file}
+                      onClick={() => sendMessage('So sánh ' + msg.products.map((p) => p.name).join(' và '))}>
+                      <Icon name="compare" /> So sánh các mẫu này
+                    </button>
+                  )}
+                  {msg.failed && index === messages.length - 1 && (!messages[index - 1].filename || retryFile) && (
                     <button className="chat-retry" onClick={() => sendMessage(messages[index - 1].text, true)}>
                       <Icon name="retry" /> Thử lại
                     </button>
@@ -190,7 +254,7 @@ export default function ChatWidget({ owner, isChatOpen, setChatOpen }) {
                 </div>
               </div>
             ))}
-            {messages.length === 1 && (
+            {messages.length === 1 && !file && (
               <div className="chat-suggestions">
                 <h3>Gợi ý cho bạn</h3>
                 {suggestions.map(([icon, label, question]) => (
@@ -210,15 +274,24 @@ export default function ChatWidget({ owner, isChatOpen, setChatOpen }) {
             )}
           </div>
 
-          <form onSubmit={(event) => { event.preventDefault(); sendMessage(chatInput) }}>
+          <form onSubmit={(event) => { event.preventDefault(); sendMessage(chatInput, false, file) }}>
+            <input hidden type="file" ref={picker} accept="image/jpeg,image/png,image/webp,application/pdf"
+              onChange={(event) => { chooseFile(event.target.files?.[0]); event.target.value = '' }} />
+            {fileError && <small role="alert">{fileError}</small>}
+            {file && <div className="chat-file">
+              <Icon name="attach" /><span>{file.name}</span>
+              <button type="button" aria-label="Bỏ tệp" onClick={() => setFile(null)}><Icon name="close" /></button>
+            </div>}
             <div className="chat-compose">
-              <input ref={input} placeholder="Nhập câu hỏi của bạn…" aria-label="Câu hỏi cho trợ lý"
+              <button className="chat-attach" type="button" disabled={isSending} onClick={() => picker.current.click()}
+                title="Tìm bằng ảnh hoặc PDF, tối đa 2 MB" aria-label="Đính kèm ảnh hoặc PDF"><Icon name="attach" /></button>
+              <input ref={input} placeholder={file ? 'Gửi ngay hoặc mô tả thêm…' : 'Nhập câu hỏi của bạn…'} aria-label="Câu hỏi cho trợ lý"
                 maxLength={1000} value={chatInput} onChange={(event) => setChatInput(event.target.value)} />
-              <button disabled={isSending || !chatInput.trim()} aria-label="Gửi tin nhắn">
+              <button disabled={isSending || (!chatInput.trim() && !file)} aria-label="Gửi tin nhắn">
                 <Icon name="send" />
               </button>
             </div>
-            <small>AI có thể nhầm. Hãy kiểm tra thông tin sản phẩm.</small>
+            <small>{file ? 'Tệp sẽ được gửi tới Gemini. Tránh gửi thông tin cá nhân.' : 'Tìm bằng ảnh hoặc PDF đến 2 MB · AI có thể nhầm.'}</small>
           </form>
         </section>
       )}

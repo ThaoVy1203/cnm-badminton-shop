@@ -120,6 +120,17 @@
 }
 .chat-suggestions svg:last-child { margin-left: auto; width: 15px; }
 .chat-suggestions button:hover, .chat-product:hover { border-color: #168447; background: #efffee; }
+.chat-compose .chat-attach { background: transparent; color: #10663f; margin: 0 5px 0 -10px; }
+.chat-compose .chat-attach:hover { background: #e9f7ee; }
+.chat-file { display: flex; gap: 8px; align-items: center; padding: 8px 12px; margin-bottom: 8px; border-radius: 12px; background: #eef8f2; color: #105239; font-size: 13px; }
+.chat-file span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-compare { overflow-x: auto; border: 1px solid #cfe3d7; border-radius: 12px; margin-top: 8px; background: white; }
+.chat-compare table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.4; color: #18342b; }
+.chat-compare caption { background: #10663f; color: white; padding: 8px; font-weight: 600; }
+.chat-compare th, .chat-compare td { padding: 8px; text-align: left; vertical-align: top; }
+.chat-compare thead th, .chat-compare td { min-width: 105px; border-right: 1px solid #e3ede6; }
+.chat-compare tbody th { background: #eef8f2; color: #105239; padding-block: 4px; }
+
 .chat-product { margin-top: 8px; line-height: 1.4; }
 .chat-product img { width: 68px; height: 78px; border-radius: 8px; object-fit: contain; background: white; }
 .chat-product strong { color: #18342b; }

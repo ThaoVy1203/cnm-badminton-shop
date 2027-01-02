@@ -3,13 +3,14 @@
 namespace App\Services\Chatbot;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class GeminiService
 {
     /** @param list<array{question:string, answer:string}> $history */
-    public function generateReply(string $instructions, string $message, array $history = []): ?string
+    public function generateReply(string $instructions, string $message, array $history = [], ?UploadedFile $attachment = null): ?string
     {
         $key = config('services.gemini.key');
         $model = config('services.gemini.model');
@@ -22,7 +23,14 @@ class GeminiService
             $contents[] = ['role' => 'user', 'parts' => [['text' => $turn['question']]]];
             $contents[] = ['role' => 'model', 'parts' => [['text' => $turn['answer']]]];
         }
-        $contents[] = ['role' => 'user', 'parts' => [['text' => $message]]];
+        $parts = [['text' => $message]];
+        if ($attachment) {
+            $parts[] = ['inlineData' => [
+                'mimeType' => $attachment->getMimeType(),
+                'data' => base64_encode($attachment->get()),
+            ]];
+        }
+        $contents[] = ['role' => 'user', 'parts' => $parts];
 
         try {
             $response = Http::withHeaders(['x-goog-api-key' => $key])

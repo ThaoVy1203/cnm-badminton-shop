@@ -47,8 +47,7 @@ class ExtendedCatalogSeeder extends Seeder
 
     public function run(): void
     {
-        $photos = json_decode(file_get_contents(__DIR__.'/catalog-images.json'), true, flags: JSON_THROW_ON_ERROR);
-        DB::transaction(function () use ($photos): void {
+        DB::transaction(function (): void {
             $categories = Subcategory::all()->keyBy('slug');
             $sizes = Size::all()->keyBy(fn (Size $s) => $s->group.':'.$s->value);
             foreach (self::ITEMS as [$key, $slug, $brandName, $model, $price, $discount, $options]) {
@@ -77,7 +76,6 @@ class ExtendedCatalogSeeder extends Seeder
                 if (! $product->wasRecentlyCreated) {
                     continue;
                 }
-                $product->images()->create(['image_url' => $photos[$key]['image'], 'alt_text' => $name, 'is_primary' => true]);
                 foreach (explode(',', $options) as $size) {
                     $product->variants()->create([
                         'sku' => 'GM-DEMO-'.$key.'-'.($size ?: 'STD'),
@@ -87,15 +85,7 @@ class ExtendedCatalogSeeder extends Seeder
                 }
             }
 
-            // Remove only mismatched gallery links from the original demo data.
-            foreach ([
-                'vot-cau-long-yonex-astrox-77-pro' => ['/images/Products/racket1.jpeg', '/images/Categories/racket.jpeg'],
-                'vot-cau-long-yonex-nanoflare-800-pro' => ['/images/Products/racket.jpeg'],
-                'vot-cau-long-victor-thruster-ryuga-ii' => ['/images/Products/racket.jpeg'],
-            ] as $slug => $urls) {
-                Product::where('slug', $slug)->firstOrFail()->images()
-                    ->where('is_primary', false)->whereIn('image_url', $urls)->delete();
-            }
+            $this->call(ProductGallerySeeder::class);
         });
     }
 }

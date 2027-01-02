@@ -168,12 +168,25 @@ function ProductDetailPage({
     )
   }
 
-  const activeImage = product.gallery[selectedImageIndex] || product.gallery[0]
+  const colorVariants = product.variants.filter((v) => v.color?.name === selectedOptions.color)
+  const colorId = colorVariants[0]?.color?.id
+  const colorImages = colorId ? product.gallery.filter((img) => img.colorId === colorId) : []
+  const sharedImages = product.gallery.filter((img) => img.colorId == null)
+  const gallery = colorImages.length ? colorImages : sharedImages
+  const activeImage = gallery[selectedImageIndex] || gallery[0] || product.gallery[0]
   const savings = product.originalPrice ? product.originalPrice - product.price : 0
   const variantStock = matchedVariant ? matchedVariant.stock_quantity : 0
   const stockDisplay = variantStock > 0 ? `Còn hàng (${variantStock})` : 'Tạm hết hàng'
 
   const handleSelectOption = (groupId, value) => {
+    if (groupId === 'color' && value !== selectedOptions.color) {
+      setSelectedImageIndex(0)
+      const sizes = product.variants.filter((v) => v.color?.name === value && v.size).map((v) => v.size)
+      const key = sizes[0]?.group
+      if (key && !sizes.some((size) => size.value === selectedOptions[key])) {
+        setSelectedOptions((prev) => ({ ...prev, [key]: sizes[0].value }))
+      }
+    }
     setQuantity(1)
     setShowAddedFeedback(false)
     setSelectedOptions((prev) => ({ ...prev, [groupId]: value }))
@@ -212,7 +225,7 @@ function ProductDetailPage({
             </div>
 
             <div className="detail-gallery__thumbs">
-              {product.gallery.map((img, index) => (
+              {gallery.map((img, index) => (
                 <button
                   key={`${product.id}-thumb-${index}`}
                   type="button"

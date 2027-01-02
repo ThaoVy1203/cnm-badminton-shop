@@ -284,6 +284,7 @@ class CatalogController extends Controller
                 'images' => $product->images->map(fn ($img): array => [
                     'id' => $img->id,
                     'image_url' => $img->image_url,
+                    'color_id' => $img->color_id,
                     'alt_text' => $img->alt_text ?? $product->name,
                     'is_primary' => (bool) $img->is_primary,
                 ])->values()->all(),

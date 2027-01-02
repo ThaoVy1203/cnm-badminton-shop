@@ -1,126 +1,401 @@
 {
-  "0": {
-    "image": "/images/Products/catalog/ao-cau-long-yonex-tpm3413-rw4zz-navy-peony.webp",
-    "source": "https://shopvnb.com/ao-cau-long-yonex-tpm3413-rw4zz-navy-peony-chinh-hang.html"
-  },
-  "1": {
-    "image": "/images/Products/catalog/ao-cau-long-yonex-trl3524-rw4zz-orchid-tint.webp",
-    "source": "https://shopvnb.com/ao-cau-long-yonex-trl3524-rw4zz-orchid-tint-chinh-hang.html"
-  },
-  "3": {
-    "image": "/images/Products/catalog/ao-cau-long-yonex-trl3524-rw4zz-dream-blue.webp",
-    "source": "https://shopvnb.com/ao-cau-long-yonex-trl3524-rw4zz-dream-blue-chinh-hang.html"
-  },
-  "5": {
-    "image": "/images/Products/catalog/ao-cau-long-yonex-tpm3413-rw4zz-black.webp",
-    "source": "https://shopvnb.com/ao-cau-long-yonex-tpm3413-rw4zz-black-chinh-hang.html"
-  },
-  "7": {
-    "image": "/images/Products/catalog/ao-cau-long-yonex-trm3519-rw4zz-winter-green.webp",
-    "source": "https://shopvnb.com/ao-cau-long-yonex-trm3519-rw4zz-winter-green-chinh-hang.html"
-  },
-  "23": {
-    "image": "/images/Products/catalog/quan-cau-long-yonex-tsm3582-esst5-navy-peony.webp",
-    "source": "https://shopvnb.com/quan-cau-long-yonex-tsm3582-esst5-navy-peony-chinh-hang.html"
-  },
-  "24": {
-    "image": "/images/Products/catalog/quan-cau-long-yonex-tsm3582-esst5-ultimate-gray.webp",
-    "source": "https://shopvnb.com/quan-cau-long-yonex-tsm3582-esst5-ultimate-gray-chinh-hang.html"
-  },
-  "26": {
-    "image": "/images/Products/catalog/quan-cau-long-hundred-5m275-den-vang.webp",
-    "source": "https://shopvnb.com/quan-cau-long-hundred-5m275-den-vang-chinh-hang.html"
-  },
-  "27": {
-    "image": "/images/Products/catalog/quan-cau-long-beyono-qpk01-nam-trang.webp",
-    "source": "https://shopvnb.com/quan-cau-long-beyono-qpk01-nam-trang-chinh-hang.html"
-  },
-  "28": {
-    "image": "/images/Products/catalog/quan-cau-long-beyono-qpk01-nam-den.webp",
-    "source": "https://shopvnb.com/quan-cau-long-beyono-qpk01-nam-den-chinh-hang.html"
-  },
-  "30": {
-    "image": "/images/Products/catalog/quan-can-taro-grip-y-qc01-26.webp",
-    "source": "https://shopvnb.com/quan-can-taro-grip-y-qc01-26-chinh-hang.html"
-  },
-  "31": {
-    "image": "/images/Products/catalog/quan-can-taro-grip-x-qc01-26.webp",
-    "source": "https://shopvnb.com/quan-can-taro-grip-x-qc01-26-chinh-hang.html"
-  },
-  "32": {
-    "image": "/images/Products/catalog/quan-can-yonex-xin-ac102-30-ex-tui-2-cuon.webp",
-    "source": "https://shopvnb.com/quan-can-yonex-xin-ac102-30-ex-tui-2-cuon.html"
-  },
-  "33": {
-    "image": "/images/Products/catalog/quan-can-cau-long-vs-one-piece-vg124.webp",
-    "source": "https://shopvnb.com/quan-can-cau-long-vs-one-piece-vg124-chinh-hang.html"
-  },
-  "34": {
-    "image": "/images/Products/catalog/quan-can-cau-long-vs-one-piece-vg123.webp",
-    "source": "https://shopvnb.com/quan-can-cau-long-vs-one-piece-vg123-chinh-hang.html"
-  },
-  "53": {
-    "image": "/images/Products/catalog/giay-cau-long-taro-tr024-2.webp",
-    "source": "https://shopvnb.com/giay-cau-long-taro-tr024-2.html"
-  },
-  "54": {
-    "image": "/images/Products/catalog/giay-cau-long-mizuno-wave-fang-el-2.webp",
-    "source": "https://shopvnb.com/giay-cau-long-mizuno-wave-fang-el-2.html"
-  },
-  "55": {
-    "image": "/images/Products/catalog/giay-cau-long-mizuno-wave-claw-pro-3-trang-71ga265221.webp",
-    "source": "https://shopvnb.com/giay-cau-long-mizuno-wave-claw-pro-3-trang-71ga265221-chinh-hang.html"
-  },
-  "56": {
-    "image": "/images/Products/catalog/giay-cau-long-kumpoo-kh-j06.webp",
-    "source": "https://shopvnb.com/giay-cau-long-kumpoo-kh-j06.html"
-  },
-  "58": {
-    "image": "/images/Products/catalog/giay-cau-long-victor-p9200-ntd.webp",
-    "source": "https://shopvnb.com/giay-cau-long-victor-p9200-ntd.html"
-  },
-  "59": {
-    "image": "/images/Products/catalog/giay-cau-long-victor-p9200-chp-w-af-trang-xanh.webp",
-    "source": "https://shopvnb.com/giay-cau-long-victor-p9200-chp-w-af-trang-xanh-chinh-hang.html"
-  },
-  "78": {
-    "image": "/images/Products/catalog/vot-cau-long-yonex-astrox-77-play-limited-light-beige.webp",
-    "source": "https://shopvnb.com/vot-cau-long-yonex-astrox-77-play-limited-light-beige-chinh-hang.html"
-  },
-  "79": {
-    "image": "/images/Products/catalog/vot-cau-long-yonex-arcsaber-7-play-limited-light-beige.webp",
-    "source": "https://shopvnb.com/vot-cau-long-yonex-arcsaber-7-play-limited-light-beige-chinh-hang.html"
-  },
-  "80": {
-    "image": "/images/Products/catalog/vot-cau-long-yonex-astrox-100zz-va.webp",
-    "source": "https://shopvnb.com/vot-cau-long-yonex-astrox-100zz-va.html"
-  },
-  "81": {
-    "image": "/images/Products/catalog/vot-cau-long-yonex-astrox-99-tour-2025.webp",
-    "source": "https://shopvnb.com/vot-cau-long-yonex-astrox-99-tour-2025.html"
-  },
-  "82": {
-    "image": "/images/Products/catalog/vot-cau-long-yonex-astrox-10.webp",
-    "source": "https://shopvnb.com/vot-cau-long-yonex-astrox-10.html"
-  },
-  "110": {
-    "image": "/images/Products/catalog/vot-cau-long-victor-auraspeed-3200.webp",
-    "source": "https://shopvnb.com/vot-cau-long-victor-auraspeed-3200.html"
-  },
-  "113": {
-    "image": "/images/Products/catalog/vot-cau-long-victor-jetspeed-s12-ii-r.webp",
-    "source": "https://shopvnb.com/vot-cau-long-victor-jetspeed-s12-ii-r-chinh-hang.html"
-  },
-  "ryuga": {
-    "image": "/images/Categories/racket.jpeg",
-    "source": "https://shopvnb.com/vot-cau-long-victor-ryuga-ii.html"
-  },
   "vot-cau-long-yonex-astrox-77-pro": {
-    "image": "/images/Products/racket.jpeg",
-    "source": "https://shopvnb.com/vot-cau-long-yonex-astrox-77-pro.html"
+    "primary_color": "Đỏ Cam / Đen",
+    "color_galleries": { "Xanh Ngọc / Đen": ["AI", "AI", "AI"] },
+    "legacy": [
+      "/images/Products/racket.jpeg",
+      "/images/Products/racket1.jpeg",
+      "/images/Categories/racket.jpeg"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/san_pham/vot-cau-long-yonex-astrox-77-pro-chinh-hang-1.webp",
+      "https://us.yonex.com/cdn/shop/files/ax77-p_752-5.png?width=1000",
+      "https://us.yonex.com/cdn/shop/files/ax77-p_752-4.png?width=1000",
+      "https://us.yonex.com/cdn/shop/files/ax77-p_752-3.png?width=1000"
+    ]
   },
   "vot-cau-long-yonex-nanoflare-800-pro": {
-    "image": "/images/Products/racket1.jpeg",
-    "source": "https://shopvnb.com/vot-cau-long-yonex-nanoflare-800-pro.html"
+    "primary_color": "Xanh Rừng Đậm",
+    "color_galleries": { "Đen / Bạc": ["AI", "AI", "AI"] },
+    "legacy": [
+      "/images/Products/racket1.jpeg",
+      "/images/Products/racket.jpeg"
+    ],
+    "sources": [
+      "AI",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-nanoflare-800-pro-chinh-hang-7_1698803487.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-nanoflare-800-pro-chinh-hang-6_1698803492.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-nanoflare-800-pro-chinh-hang-4_1698803502.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-nanoflare-800-pro-chinh-hang-1_1698803521.webp"
+    ]
+  },
+  "giay-yonex-comfort-z3-wide": {
+    "legacy": [
+      "/images/Products/shoes.jpeg",
+      "/images/Categories/shoes.jpeg"
+    ],
+    "sources": [
+      "https://www.chiggazsports.com/cdn/shop/files/IMG-4311.webp?v=1724061776",
+      "AI",
+      "AI"
+    ]
+  },
+  "balo-cau-long-victor-pro-tour": {
+    "legacy": [
+      "/images/Products/backpack.jpeg",
+      "/images/Categories/backpack.jpeg"
+    ],
+    "sources": [
+      "/images/Products/backpack.jpeg",
+      "AI",
+      "AI"
+    ]
+  },
+  "ao-thi-dau-li-ning-national-team": {
+    "legacy": [
+      "/images/Products/shirt.jpeg",
+      "/images/Categories/clothes.jpeg"
+    ],
+    "sources": [
+      "/images/Products/shirt.jpeg",
+      "AI",
+      "AI"
+    ]
+  },
+  "ong-cau-long-yonex-aerosensa-30": {
+    "legacy": [
+      "/images/Products/caulong.jpeg",
+      "/images/Categories/phukien.jpeg"
+    ],
+    "sources": [
+      "AI",
+      "AI",
+      "AI"
+    ]
+  },
+  "vot-cau-long-victor-thruster-ryuga-ii": {
+    "primary_color": "Tím Đen",
+    "color_galleries": { "Trắng / Xanh": ["AI", "AI", "AI"] },
+    "legacy": [
+      "/images/Categories/racket.jpeg",
+      "/images/Products/racket.jpeg"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/san_pham/vot-cau-long-victor-ryuga-ii-chinh-hang-5.webp",
+      "https://cdn.shopvnb.com/uploads/san_pham/vot-cau-long-victor-ryuga-ii-chinh-hang-4.webp",
+      "https://cdn.shopvnb.com/uploads/san_pham/vot-cau-long-victor-ryuga-ii-chinh-hang-3.webp",
+      "https://cdn.shopvnb.com/uploads/san_pham/vot-cau-long-victor-ryuga-ii-chinh-hang-2.webp",
+      "https://cdn.shopvnb.com/uploads/san_pham/vot-cau-long-victor-ryuga-ii-chinh-hang-1.webp"
+    ]
+  },
+  "combo-quan-can-va-cuoc-li-ning-no1": {
+    "legacy": [
+      "/images/Categories/phukien.jpeg",
+      "/images/Products/caulong.jpeg"
+    ],
+    "sources": [
+      "AI",
+      "AI",
+      "AI"
+    ]
+  },
+  "vot-cau-long-yonex-astrox-77-play-limited-light-beige": {
+    "legacy": [
+      "/images/Products/catalog/vot-cau-long-yonex-astrox-77-play-limited-light-beige.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-astrox-77-play-limited-light-beige-chinh-hang_1773945577.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-astrox-77-play-limited-light-beige-chinh-hang-1_1773945582.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-astrox-77-play-limited-light-beige-chinh-hang-3_1773945594.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-astrox-77-play-limited-light-beige-chinh-hang-4_1773945600.webp"
+    ]
+  },
+  "vot-cau-long-yonex-arcsaber-7-play-limited-light-beige": {
+    "legacy": [
+      "/images/Products/catalog/vot-cau-long-yonex-arcsaber-7-play-limited-light-beige.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-arcsaber-7-play-limited-light-beige-chinh-hang_1773947031.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-arcsaber-7-play-limited-light-beige-chinh-hang-2_1773947101.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-arcsaber-7-play-limited-light-beige-chinh-hang-3_1773947107.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-arcsaber-7-play-limited-light-beige-chinh-hang-4_1773947114.webp"
+    ]
+  },
+  "vot-cau-long-yonex-astrox-100zz-va-grayish-beige": {
+    "legacy": [
+      "/images/Products/catalog/vot-cau-long-yonex-astrox-100zz-va.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-astrox-100zz-va-grayish-beige-chinh-hang_1758152558.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-astrox-100zz-va-grayish-beige-chinh-hang-1_1758152562.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-astrox-100zz-va-grayish-beige-chinh-hang-2_1758152568.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-astrox-100zz-va-grayish-beige-chinh-hang-3_1758152574.webp"
+    ]
+  },
+  "vot-cau-long-yonex-astrox-99-tour-2025-black-green": {
+    "legacy": [
+      "/images/Products/catalog/vot-cau-long-yonex-astrox-99-tour-2025.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-astrox-99-tour-2025-black-green-chinh-hang_1756252431.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-astrox-99-tour-2025-black-green-chinh-hang-1_1756252437.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-astrox-99-tour-2025-black-green-chinh-hang-2_1756252474.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-astrox-99-tour-2025-black-green-chinh-hang-3_1756252480.webp"
+    ]
+  },
+  "vot-cau-long-yonex-astrox-10-trang-hong": {
+    "legacy": [
+      "/images/Products/catalog/vot-cau-long-yonex-astrox-10.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-astrox-10-white-pink-chinh-hang_1782096211.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-yonex-astrox-10-white-pink-chinh-hang-2_1782096224.webp",
+      "AI",
+      "AI"
+    ]
+  },
+  "vot-cau-long-victor-auraspeed-3200": {
+    "legacy": [
+      "/images/Products/catalog/vot-cau-long-victor-auraspeed-3200.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/1vot-cau-long-victor-auraspeed-3200-a-chinh-hang_1787879634.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/2vot-cau-long-victor-auraspeed-3200-a-chinh-hang_1787879638.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/3vot-cau-long-victor-auraspeed-3200-a-chinh-hang_1787879644.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/4vot-cau-long-victor-auraspeed-3200-a-chinh-hang_1787879652.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/5vot-cau-long-victor-auraspeed-3200-a-chinh-hang_1787879657.webp"
+    ]
+  },
+  "vot-cau-long-victor-jetspeed-s12-ii-r": {
+    "legacy": [
+      "/images/Products/catalog/vot-cau-long-victor-jetspeed-s12-ii-r.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-victor-jetspeed-s12-ii-r_1779659051.jpg",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-victor-jetspeed-s12-ii-r-2_1779659056.jpg",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-victor-jetspeed-s12-ii-r-3_1779659068.jpg",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-victor-jetspeed-s12-ii-r-4_1779659074.jpg",
+      "https://cdn.shopvnb.com/uploads/gallery/vot-cau-long-victor-jetspeed-s12-ii-r-5_1779659088.jpg"
+    ]
+  },
+  "giay-cau-long-taro-tr024-2-trang-do": {
+    "legacy": [
+      "/images/Products/catalog/giay-cau-long-taro-tr024-2.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/giay-cau-long-taro-tr024-2-trang-do_1732235240.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/giay-cau-long-taro-tr024-2-trang-do-1_1732235245.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/giay-cau-long-taro-tr024-2-trang-do-2_1723142321.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/giay-cau-long-taro-tr024-2-trang-do-3_1723142327.webp"
+    ]
+  },
+  "giay-cau-long-mizuno-wave-fang-el-2-den-vang": {
+    "legacy": [
+      "/images/Products/catalog/giay-cau-long-mizuno-wave-fang-el-2.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/giay-cau-long-mizuno-wave-fang-el-2-den-trang-vang-chinh-hang-71ga242301_1723659958.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/giay-cau-long-mizuno-wave-fang-el-2-den-trang-vang-chinh-hang-71ga242301-1_1723659963.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/giay-cau-long-mizuno-wave-fang-el-2-den-trang-vang-chinh-hang-71ga242301-2_1723659968.webp"
+    ]
+  },
+  "giay-cau-long-mizuno-wave-claw-pro-3-trang": {
+    "legacy": [
+      "/images/Products/catalog/giay-cau-long-mizuno-wave-claw-pro-3-trang-71ga265221.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/images/bai_viet/qlns/202612/1-1796068822-1796068826-1796093518.webp",
+      "https://cdn.shopvnb.com/uploads/images/bai_viet/qlns/202612/2-1796068829-1796068831-1796093518.webp",
+      "https://cdn.shopvnb.com/uploads/images/bai_viet/qlns/202612/3-1796068834-1796068836-1796093518.webp",
+      "https://cdn.shopvnb.com/uploads/images/bai_viet/qlns/202612/7-1796068854-1796068857-1796093519.webp",
+      "https://cdn.shopvnb.com/uploads/images/bai_viet/qlns/202612/8-1796068859-1796068862-1796093519.webp"
+    ]
+  },
+  "giay-cau-long-kumpoo-kh-j06-den": {
+    "legacy": [
+      "/images/Products/catalog/giay-cau-long-kumpoo-kh-j06.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/1giay-cau-long-kumpoo-kh-j06-den-chinh-hang_1794962094.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/2giay-cau-long-kumpoo-kh-j06-den-chinh-hang_1794962100.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/3giay-cau-long-kumpoo-kh-j06-den-chinh-hang_1794962105.webp"
+    ]
+  },
+  "giay-cau-long-victor-p9200-ntd-af-trang-xanh": {
+    "legacy": [
+      "/images/Products/catalog/giay-cau-long-victor-p9200-ntd.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/giay-cau-long-victor-p9200-ntd-af-trang-xanh-chinh-hang_1754590584.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/giay-cau-long-victor-p9200-ntd-af-trang-xanh-chinh-hang-1_1754590591.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/giay-cau-long-victor-p9200-ntd-af-trang-xanh-chinh-hang-2_1754590596.webp"
+    ]
+  },
+  "giay-cau-long-victor-p9200-chp-w-af-trang-xanh": {
+    "legacy": [
+      "/images/Products/catalog/giay-cau-long-victor-p9200-chp-w-af-trang-xanh.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/1giay-cau-long-victor-p9200-chp-w-af-trang-xanh-chinh-hang_1793749945.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/2giay-cau-long-victor-p9200-chp-w-af-trang-xanh-chinh-hang_1793749952.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/3giay-cau-long-victor-p9200-chp-w-af-trang-xanh-chinh-hang_1793749960.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/4giay-cau-long-victor-p9200-chp-w-af-trang-xanh-chinh-hang_1793750017.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/5giay-cau-long-victor-p9200-chp-w-af-trang-xanh-chinh-hang_1793750035.webp"
+    ]
+  },
+  "quan-can-vot-taro-grip-y-qc01-26": {
+    "legacy": [
+      "/images/Products/catalog/quan-can-taro-grip-y-qc01-26.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/quan-can-taro-grip-y-qc01-26-chinh-hang_1788146540.webp",
+      "AI",
+      "AI"
+    ]
+  },
+  "quan-can-vot-taro-grip-x-qc01-26": {
+    "legacy": [
+      "/images/Products/catalog/quan-can-taro-grip-x-qc01-26.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/quan-can-taro-grip-x-qc01-26-chinh-hang_1788146536.webp",
+      "AI",
+      "AI"
+    ]
+  },
+  "quan-can-vot-yonex-ac102-30-ex-tui-2-cuon": {
+    "legacy": [
+      "/images/Products/catalog/quan-can-yonex-xin-ac102-30-ex-tui-2-cuon.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/2quan-can-yonex-xin-ac102-30-ex-tui-2-cuon_1784161474.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/4quan-can-yonex-xin-ac102-30-ex-tui-2-cuon_1784161542.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/5quan-can-yonex-xin-ac102-30-ex-tui-2-cuon_1784161550.webp",
+      "AI",
+      "AI"
+    ]
+  },
+  "quan-can-vot-vs-one-piece-vg124": {
+    "legacy": [
+      "/images/Products/catalog/quan-can-cau-long-vs-one-piece-vg124.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/quan-can-cau-long-vs-one-piece-vg124-chinh-hang_1779926276.webp",
+      "AI",
+      "AI"
+    ]
+  },
+  "quan-can-vot-vs-one-piece-vg123": {
+    "legacy": [
+      "/images/Products/catalog/quan-can-cau-long-vs-one-piece-vg123.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/quan-can-cau-long-vs-one-piece-vg123-chinh-hang_1779926271.webp",
+      "AI",
+      "AI"
+    ]
+  },
+  "ao-cau-long-yonex-tpm3413-rw4zz-navy-peony": {
+    "legacy": [
+      "/images/Products/catalog/ao-cau-long-yonex-tpm3413-rw4zz-navy-peony.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/ao-cau-long-yonex-tpm3413-rw4zz-navy-peony-chinh-hang_1793738100.webp",
+      "AI",
+      "AI"
+    ]
+  },
+  "ao-cau-long-yonex-trl3524-rw4zz-orchid-tint": {
+    "legacy": [
+      "/images/Products/catalog/ao-cau-long-yonex-trl3524-rw4zz-orchid-tint.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/ao-cau-long-yonex-trl3524-rw4zz-orchid-tint-chinh-hang_1793738692.webp",
+      "AI",
+      "AI"
+    ]
+  },
+  "ao-cau-long-yonex-trl3524-rw4zz-dream-blue": {
+    "legacy": [
+      "/images/Products/catalog/ao-cau-long-yonex-trl3524-rw4zz-dream-blue.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/ao-cau-long-yonex-trl3524-rw4zz-dream-blue-chinh-hang_1793738673.webp",
+      "AI",
+      "AI"
+    ]
+  },
+  "ao-cau-long-yonex-tpm3413-rw4zz-den": {
+    "legacy": [
+      "/images/Products/catalog/ao-cau-long-yonex-tpm3413-rw4zz-black.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/ao-cau-long-yonex-tpm3413-rw4zz-black-chinh-hang_1793738080.webp",
+      "AI",
+      "AI"
+    ]
+  },
+  "ao-cau-long-yonex-trm3519-rw4zz-winter-green": {
+    "legacy": [
+      "/images/Products/catalog/ao-cau-long-yonex-trm3519-rw4zz-winter-green.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/ao-cau-long-yonex-trm3519-rw4zz-winter-green-chinh-hang_1795399062.webp",
+      "AI",
+      "AI"
+    ]
+  },
+  "quan-cau-long-yonex-tsm3582-esst5-navy-peony": {
+    "legacy": [
+      "/images/Products/catalog/quan-cau-long-yonex-tsm3582-esst5-navy-peony.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/quan-cau-long-yonex-tsm3582-esst5-navy-peony-chinh-hang_1792348159.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/quan-cau-long-yonex-tsm3582-esst5-navy-peony-chinh-hang-2_1792348169.webp",
+      "AI",
+      "AI"
+    ]
+  },
+  "quan-cau-long-yonex-tsm3582-esst5-ultimate-gray": {
+    "legacy": [
+      "/images/Products/catalog/quan-cau-long-yonex-tsm3582-esst5-ultimate-gray.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/quan-cau-long-yonex-tsm3582-esst5-ultimate-gray-chinh-hang_1792348154.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/quan-cau-long-yonex-tsm3582-esst5-ultimate-gray-chinh-hang-2_1792348164.webp",
+      "AI",
+      "AI"
+    ]
+  },
+  "quan-cau-long-hundred-5m275-den-vang": {
+    "legacy": [
+      "/images/Products/catalog/quan-cau-long-hundred-5m275-den-vang.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/quan-cau-long-hundred-5m275-den-vang-chinh-hang_1792024410.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/quan-cau-long-hundred-5m275-den-vang-chinh-hang-2_1792024419.webp",
+      "AI",
+      "AI"
+    ]
+  },
+  "quan-cau-long-beyono-qpk01-nam-trang": {
+    "legacy": [
+      "/images/Products/catalog/quan-cau-long-beyono-qpk01-nam-trang.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/quan-cau-long-beyono-qpk01-nam-trang-chinh-hang_1789758191.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/quan-cau-long-beyono-qpk01-nam-trang-chinh-hang-2_1789758196.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/quan-cau-long-beyono-qpk01-nam-trang-chinh-hang-3_1789758201.webp"
+    ]
+  },
+  "quan-cau-long-beyono-qpk01-nam-den": {
+    "legacy": [
+      "/images/Products/catalog/quan-cau-long-beyono-qpk01-nam-den.webp"
+    ],
+    "sources": [
+      "https://cdn.shopvnb.com/uploads/gallery/quan-cau-long-beyono-qpk01-nam-den-chinh-hang-3_1789758186.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/quan-cau-long-beyono-qpk01-nam-den-chinh-hang-2_1789757906.webp",
+      "https://cdn.shopvnb.com/uploads/gallery/quan-cau-long-beyono-qpk01-nam-den-chinh-hang_1789757897.webp"
+    ]
   }
 }

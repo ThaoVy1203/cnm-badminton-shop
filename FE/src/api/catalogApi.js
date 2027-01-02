@@ -96,6 +96,7 @@ export function mapProductFromApi(apiProduct) {
       Array.isArray(apiProduct.images) && apiProduct.images.length > 0
         ? apiProduct.images.map((img) => ({
             src: resolveAssetUrl(img.image_url) || primaryImage,
+            colorId: img.color_id,
             alt: img.alt_text || apiProduct.name,
           }))
         : [

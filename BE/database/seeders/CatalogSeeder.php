@@ -6,7 +6,6 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Color;
 use App\Models\Product;
-use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use App\Models\Size;
 use App\Models\Subcategory;
@@ -163,11 +162,6 @@ class CatalogSeeder extends Seeder
                 ],
                 'rating_avg' => 4.9,
                 'review_count' => 128,
-                'images' => [
-                    ['url' => '/images/Products/racket.jpeg', 'alt' => 'Yonex Astrox 77 Pro - Toàn thân', 'primary' => true],
-                    ['url' => '/images/Products/racket1.jpeg', 'alt' => 'Yonex Astrox 77 Pro - Chi tiết khung', 'primary' => false],
-                    ['url' => '/images/Categories/racket.jpeg', 'alt' => 'Yonex Astrox 77 Pro - Chi tiết cán vợt', 'primary' => false],
-                ],
                 'variants' => [
                     ['color' => 'Xanh Ngọc / Đen', 'group' => 'weight', 'size' => '3U', 'sku' => 'AX77P-XANH-3U', 'stock' => 8],
                     ['color' => 'Xanh Ngọc / Đen', 'group' => 'weight', 'size' => '4U', 'sku' => 'AX77P-XANH-4U', 'stock' => 15],
@@ -199,10 +193,6 @@ class CatalogSeeder extends Seeder
                 ],
                 'rating_avg' => 4.8,
                 'review_count' => 94,
-                'images' => [
-                    ['url' => '/images/Products/racket1.jpeg', 'alt' => 'Yonex Nanoflare 800 Pro - Toàn thân', 'primary' => true],
-                    ['url' => '/images/Products/racket.jpeg', 'alt' => 'Yonex Nanoflare 800 Pro - Khung vợt', 'primary' => false],
-                ],
                 'variants' => [
                     ['color' => 'Xanh Rừng Đậm', 'group' => 'weight', 'size' => '3U', 'sku' => 'NF800P-XANH-3U', 'stock' => 4],
                     ['color' => 'Xanh Rừng Đậm', 'group' => 'weight', 'size' => '4U', 'sku' => 'NF800P-XANH-4U', 'stock' => 9],
@@ -232,10 +222,6 @@ class CatalogSeeder extends Seeder
                 ],
                 'rating_avg' => 4.9,
                 'review_count' => 76,
-                'images' => [
-                    ['url' => '/images/Products/shoes.jpeg', 'alt' => 'Giày Yonex Comfort Z3 Wide - Góc nghiêng', 'primary' => true],
-                    ['url' => '/images/Categories/shoes.jpeg', 'alt' => 'Giày Yonex Comfort Z3 Wide - Tổng thể', 'primary' => false],
-                ],
                 'variants' => [
                     ['color' => 'Đen / Bạc hà', 'group' => 'shoe_size', 'size' => '40', 'sku' => 'CZ3-DBH-40', 'stock' => 6],
                     ['color' => 'Đen / Bạc hà', 'group' => 'shoe_size', 'size' => '41', 'sku' => 'CZ3-DBH-41', 'stock' => 10],
@@ -267,10 +253,6 @@ class CatalogSeeder extends Seeder
                 ],
                 'rating_avg' => 4.7,
                 'review_count' => 42,
-                'images' => [
-                    ['url' => '/images/Products/backpack.jpeg', 'alt' => 'Balo cầu lông Victor Pro Tour - Mặt trước', 'primary' => true],
-                    ['url' => '/images/Categories/backpack.jpeg', 'alt' => 'Balo cầu lông Victor Pro Tour - Chi tiết', 'primary' => false],
-                ],
                 'variants' => [
                     ['color' => 'Đen / Xanh lá', 'group' => null, 'size' => null, 'sku' => 'VPT-BAG-DXL', 'stock' => 14],
                     ['color' => 'Xám / Đen', 'group' => null, 'size' => null, 'sku' => 'VPT-BAG-XD', 'stock' => 0],
@@ -299,10 +281,6 @@ class CatalogSeeder extends Seeder
                 ],
                 'rating_avg' => 4.8,
                 'review_count' => 61,
-                'images' => [
-                    ['url' => '/images/Products/shirt.jpeg', 'alt' => 'Áo thi đấu Li-Ning National Team - Mặt trước', 'primary' => true],
-                    ['url' => '/images/Categories/clothes.jpeg', 'alt' => 'Áo thi đấu Li-Ning National Team - Phối đồ', 'primary' => false],
-                ],
                 'variants' => [
                     ['color' => 'Xanh Ngọc', 'group' => 'apparel_size', 'size' => 'M', 'sku' => 'LN-TEAM-XN-M', 'stock' => 15],
                     ['color' => 'Xanh Ngọc', 'group' => 'apparel_size', 'size' => 'L', 'sku' => 'LN-TEAM-XN-L', 'stock' => 20],
@@ -334,10 +312,6 @@ class CatalogSeeder extends Seeder
                 ],
                 'rating_avg' => 4.9,
                 'review_count' => 210,
-                'images' => [
-                    ['url' => '/images/Products/caulong.jpeg', 'alt' => 'Ống cầu lông Yonex Aerosensa 30', 'primary' => true],
-                    ['url' => '/images/Categories/phukien.jpeg', 'alt' => 'Phụ kiện cầu lông chính hãng', 'primary' => false],
-                ],
                 'variants' => [
                     ['color' => null, 'group' => 'speed', 'size' => 'Speed 2 (Việt Nam)', 'sku' => 'AS30-S2', 'stock' => 45],
                     ['color' => null, 'group' => 'speed', 'size' => 'Speed 3 (Phòng lạnh)', 'sku' => 'AS30-S3', 'stock' => 25],
@@ -366,10 +340,6 @@ class CatalogSeeder extends Seeder
                 ],
                 'rating_avg' => 4.8,
                 'review_count' => 53,
-                'images' => [
-                    ['url' => '/images/Categories/racket.jpeg', 'alt' => 'Victor Thruster Ryuga II - Toàn thân', 'primary' => true],
-                    ['url' => '/images/Products/racket.jpeg', 'alt' => 'Victor Thruster Ryuga II - Chi tiết khung', 'primary' => false],
-                ],
                 'variants' => [
                     ['color' => 'Tím Đen', 'group' => 'weight', 'size' => '3U', 'sku' => 'RYUGA2-TD-3U', 'stock' => 7],
                     ['color' => 'Tím Đen', 'group' => 'weight', 'size' => '4U', 'sku' => 'RYUGA2-TD-4U', 'stock' => 12],
@@ -399,10 +369,6 @@ class CatalogSeeder extends Seeder
                 ],
                 'rating_avg' => 4.7,
                 'review_count' => 89,
-                'images' => [
-                    ['url' => '/images/Categories/phukien.jpeg', 'alt' => 'Combo quấn cán và cước Li-Ning No.1', 'primary' => true],
-                    ['url' => '/images/Products/caulong.jpeg', 'alt' => 'Phụ kiện thi đấu Goodminton', 'primary' => false],
-                ],
                 'variants' => [
                     ['color' => 'Đen', 'group' => null, 'size' => null, 'sku' => 'LN-NO1-DEN', 'stock' => 30],
                     ['color' => 'Xanh lá', 'group' => null, 'size' => null, 'sku' => 'LN-NO1-XL', 'stock' => 22],
@@ -434,19 +400,6 @@ class CatalogSeeder extends Seeder
                 ]
             );
 
-            foreach ($data['images'] as $image) {
-                ProductImage::updateOrCreate(
-                    [
-                        'product_id' => $product->id,
-                        'image_url' => $image['url'],
-                    ],
-                    [
-                        'alt_text' => $image['alt'],
-                        'is_primary' => $image['primary'],
-                    ]
-                );
-            }
-
             foreach ($data['variants'] as $variant) {
                 $colorId = $variant['color'] ? $colorMap[$variant['color']]->id : null;
                 $sizeId = ($variant['group'] && $variant['size'])
@@ -467,5 +420,7 @@ class CatalogSeeder extends Seeder
                 );
             }
         }
+
+        $this->call(ProductGallerySeeder::class);
     }
 }

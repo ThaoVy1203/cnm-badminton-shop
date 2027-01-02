@@ -185,6 +185,13 @@
   object-fit: cover;
 }
 
+.category-card__img--racket {
+  object-fit: contain;
+  background: white;
+  box-sizing: border-box;
+  padding: 6px;
+}
+
 .category-card__title {
   font-family: var(--font-display);
   font-size: 18px;

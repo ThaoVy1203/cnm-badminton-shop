@@ -166,7 +166,7 @@ function HomePage({
                   <img
                     src={category.image_url || '/images/Categories/racket.jpeg'}
                     alt={category.name}
-                    className="category-card__img"
+                    className={category.slug === 'vot-cau-long' ? 'category-card__img category-card__img--racket' : 'category-card__img'}
                   />
                 </div>
                 <div className="category-card__body">

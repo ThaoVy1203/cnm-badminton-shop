@@ -24,6 +24,7 @@ class GeminiService
             $contents[] = ['role' => 'model', 'parts' => [['text' => $turn['answer']]]];
         }
         $parts = [['text' => $message]];
+        // Chỉ gửi nội dung tệp ở lượt hiện tại để không lặp lại dữ liệu nhị phân trong lịch sử.
         if ($attachment) {
             $parts[] = ['inlineData' => [
                 'mimeType' => $attachment->getMimeType(),

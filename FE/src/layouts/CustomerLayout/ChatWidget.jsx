@@ -65,6 +65,7 @@ function buildHistory(messages) {
   return messages.flatMap((msg, index) => {
     const previous = messages[index - 1]
     if (msg.sender !== 'bot' || msg.failed || previous?.sender !== 'user') return []
+    // Backend dùng tên ở từng dòng để tra lại giá khi khách hỏi mẫu rẻ hơn.
     const products = msg.products.map((p) => p.name + ' (' + p.price + ' VND)')
     const answer = [msg.text.slice(0, 1500), ...products].join('\n').slice(0, 2500)
     return [{ question: previous.text, answer }]

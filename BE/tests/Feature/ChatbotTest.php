@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Product;
+use App\Services\Chatbot\ProductSearchService;
+use App\Services\Chatbot\SearchCriteria;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\ExtendedCatalogSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -101,6 +104,65 @@ class ChatbotTest extends TestCase
         foreach ([UploadedFile::fake()->create('large.jpg', 2049), UploadedFile::fake()->create('bad.txt', 2)] as $file) {
             $this->post('/api/chat', ['attachment' => $file], ['Accept' => 'application/json'])->assertUnprocessable();
         }
+        Http::assertNothingSent();
+    }
+
+    public function test_price_ranges_and_vietnamese_shorthand(): void
+    {
+        foreach ([
+            'vợt từ 1 đến 2 triệu' => [1000000, 2000000],
+            'giày 750k - 1,5 triệu' => [750000, 1500000],
+            'dưới 1tr5' => [0, 1499999],
+            'giày size 42 ngân sách 900k' => [0, 900000],
+            'vợt 4U 2 triệu' => [0, 2000000],
+            'tối đa 3.501.000' => [0, 3501000],
+            'trên 500 nghìn' => [500001, PHP_INT_MAX],
+        ] as $query => $expected) {
+            $filters = SearchCriteria::parse($query, []);
+            $this->assertSame($expected, $filters['budget'], $query);
+            $this->assertArrayNotHasKey('color', $filters);
+        }
+    }
+
+    public function test_size_and_color_must_match_one_active_variant(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $search = app(ProductSearchService::class);
+        $this->assertFalse($search->candidates('Vợt Yonex màu đen 3U')->has(2));
+        $this->assertTrue($search->candidates('Tìm vợt Yonex màu đen 4U')->has(2));
+        Product::findOrFail(2)->variants()->where('sku', 'NF800P-DEN-4U')->update(['is_active' => false]);
+        $this->assertFalse($search->candidates('Vợt Yonex màu đen 4U')->has(2));
+    }
+
+    public function test_product_selection_and_follow_up_filters(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->seed(ExtendedCatalogSeeder::class);
+        $search = app(ProductSearchService::class);
+        $this->assertSame([17, 18], $search->candidates('Tìm giày Mizuno size 42')->keys()->sort()->values()->all());
+        $this->assertSame('quan-can', $search->candidates('quấn cán vợt')->first()->subcategory->slug);
+        $this->assertSame('vot-thien-thu', $search->candidates('vợt phòng thủ')->first()->subcategory->slug);
+        $this->assertSame(11, $search->candidates('Yonex Astrox 100ZZ')->first()->id);
+        $history = [['question' => 'Tìm vợt Yonex', 'answer' => "Thử mẫu này\nVợt cầu lông Yonex Astrox 77 Pro (1 VND)"]];
+        $cheaper = $search->candidates('Mẫu nào rẻ hơn?', $history);
+        $this->assertNotEmpty($cheaper);
+        foreach ($cheaper as $product) {
+            $this->assertSame('Yonex', $product->brand->name);
+            $this->assertSame('vot-cau-long', $product->subcategory->category->slug);
+            $this->assertLessThan(3501000, $product->sale_price);
+        }
+        $this->assertTrue($search->candidates('Giày Mizuno', $history)->has(17));
+        $this->assertFalse($search->candidates('Có 4U không?', $history)->has(7));
+        $comparison = $search->candidates('So sánh quần Beyono QPK01 Nam Đen và Beyono QPK01 Nam Trắng');
+        $this->assertTrue($comparison->has(35) && $comparison->has(36));
+        $this->assertLessThanOrEqual(8, $search->candidates('vợt')->count());
+        $this->assertTrue($search->candidates('Tìm sản phẩm trong tệp này tại cửa hàng.', $history, true)->has(36));
+    }
+
+    public function test_impossible_size_avoids_gemini_request(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->postJson('/api/chat', ['message' => 'Giày size 99'])->assertOk()->assertJsonCount(0, 'products');
         Http::assertNothingSent();
     }
 
